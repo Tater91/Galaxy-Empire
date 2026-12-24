@@ -1,6 +1,6 @@
 # GALAXY EMPIRE — Master Game Design Document
-> Version 0.1 | Status: Planning Phase
-> Last Updated: June 2026
+> Version 0.2 | Status: Stage 1, Camera switch
+> Last Updated: December 2026
 
 ---
 
@@ -10,19 +10,20 @@ A hybrid FPS/RTS open-world space sandbox combining:
 - **Avorion** — deep faction economies, procedural galaxy, sector-based space structure
 - **Bannerlord** — seamless FPS ↔ RTS camera switch during combat
 
-No single game has combined all three. This is the gap we fill.
+**What sets it apart:** planets and ground battles tied to a living economy. You fight in the mud with a rifle, then lift the camera and run the same battle. (X4: Foundations already covers first person, flying every ship, map command and a simulated economy in space.)
+
+Single player. "Galaxy Empire" is a working title, because other games already use that name or one close to it.
 
 ---
 
-## 🔁 Core Gameplay Loop (Every 30 Seconds)
+## 🔁 Core Gameplay Loops
 > Build your empire. Explore POIs. Fight or trade. Expand.
 
-1. Gather resources (mine, extract, loot POIs)
-2. Feed factories → produce goods → generate credits
-3. Build new structures / ships
-4. Expand to new planet cells, planets, or systems
-5. Fight or diplomacy with NPC factions
-6. Repeat at larger scale
+- **Seconds:** mine, shoot, build, switch views.
+- **Minutes:** feed the smelter, grow the base, hold off an attack.
+- **Hours:** make goods, trade, expand to new cells, planets and systems, deal with factions.
+
+Each stage of development has to be fun at the shorter loops before the longer ones are added.
 
 ---
 
@@ -39,11 +40,13 @@ No single game has combined all three. This is the gap we fill.
 - Sectors stream in/out as the player travels
 
 ### Planets (Streaming Cell Model)
-- Each planet is a sphere divided into a **hex cell grid**
+- Each planet is a **grid of cells about 2 km across**, laid out as a flat map at first
+- Wrapping the map onto a true sphere comes later, if it earns it (hexes alone can't cover a sphere)
 - Only 1–3 cells active at a time — streams silently as player moves
 - Feels open world, runs like a managed zone
 - Flying in from space lands you in the cell your trajectory targets
-- Flying out transitions seamlessly back to space (no load screen)
+- A short entry or exit sequence (clouds, heat glow) hides the swap between planet and space
+- True seamless flight comes later, if it earns it
 - Cell = battlefield boundary when in RTS mode
 
 ### Planet Types & Biomes
@@ -79,6 +82,8 @@ No single game has combined all three. This is the gap we fill.
 - RTS view is bounded by the active planet cell or space sector
 - Units follow orders while you're in FPS — AI executes your last command
 - You can re-enter FPS as any unit you control (your character or a ship)
+- Your body stays where you left it while you command, and it can be hurt
+- If you die, you wake up at your base
 
 ---
 
@@ -112,12 +117,13 @@ No single game has combined all three. This is the gap we fill.
 - They patrol and defend high-value worlds (life-bearing, resource-rich)
 - They fight each other, not just the player
 - They send scouts before claiming new territory
+- Factions far from the player run as simple numbers, and turn into real units and bases when the player is near
 
 ### Faction Types (Examples)
-- Military/Aggressive — large fleet, less economy
-- Economic/Trade — large economy, small military, buys defense
+- Military/Aggressive — large fleet, less economy (**The Remnant**)
+- Economic/Trade — large economy, small military, buys defense (**The Free Colonies**)
 - Balanced — moderate both
-- Pirate — raids everyone, no territory building
+- Pirate — raids everyone, no territory building (added later)
 
 ### Diplomacy
 - Trade agreements, alliances, tributes, wars
@@ -129,8 +135,8 @@ No single game has combined all three. This is the gap we fill.
 ## 🏗️ Building System
 
 ### Two Modes
-1. **Modular Block Building** — Custom design block by block (ships, bases, factories)
-2. **Blueprint Structures** — Premade deployable buildings for fast empire expansion
+1. **Blueprint Structures** — Premade deployable buildings for fast empire expansion. These come first.
+2. **Modular Block Building** — Custom design block by block (ships, bases, factories). Decided after stage 6.
 
 ### Structure Types
 | Category | Examples |
@@ -145,7 +151,7 @@ No single game has combined all three. This is the gap we fill.
 
 ## 🚀 Ships & Vehicles
 
-- Ships built modularly or from blueprints
+- Ships built from blueprints first; modular building is decided after stage 6
 - Classes: Fighter, Freighter, Capital Ship, Mining Vessel
 - Can be crewed by NPCs and automated
 - Piloted in FPS or commanded in RTS
@@ -178,34 +184,32 @@ No single game has combined all three. This is the gap we fill.
 ---
 
 ## 🔧 Tech Stack
-> **TBD — Decision pending (Phase 1)**
-
-Candidates to evaluate:
-- Unreal Engine 5 (best visuals, large world streaming built in)
-- Unity (large asset ecosystem, more solo-dev friendly)
-- Godot (open source, lightweight, growing ecosystem)
-
-Key requirements from tech stack:
-- Large world streaming support
-- Seamless scene transitions (space ↔ planet)
-- Strong physics for ships and on-foot
-- Multiplayer capability (future phase)
+- **Engine:** Godot 4.8
+- **Why:** free, no royalties, and its scenes and scripts are plain text that Claude can write and check
+- **Known limit:** Godot recommends staying within about 2 to 4 km of the world center in first person, so cells stay about 2 km across
+- Details: `context/TOOLS.md`
 
 ---
 
-## 📋 Development Phases
-- [ ] **Phase 0** — Design & Planning (current)
-- [ ] **Phase 1** — Tech Stack Decision
-- [ ] **Phase 2** — Core Prototype (player movement, FPS/RTS switch, one planet cell)
-- [ ] **Phase 3** — Economy Prototype (one factory chain, one trade route)
-- [ ] **Phase 4** — Faction AI Prototype (one faction that builds and expands)
-- [ ] **Phase 5** — Galaxy Generation
-- [ ] **Phase 6** — Full Integration & Polish
+## 📋 Development Stages
+Each stage ends in something playable and answers one question. A "no" means fix it or cut it before moving on.
+
+| Stage | What you get | Question it answers |
+|-------|--------------|---------------------|
+| 1. Camera switch | Walk around, lift to overhead, order one drone | Does the switch feel good? |
+| 2. Outpost | Mining, smelter, building, saving | Is growing a base fun? |
+| 3. Raid | Weapons, drones, turret, Remnant attack | Do the two views work together in a fight? |
+| 4. Liftoff | One ship, one space sector, landing again | Does flying belong in this game? |
+| 5. Trade | One station and one automatic supply route | Does the economy give you decisions to make? |
+| 6. Rivals | The Remnant expands by itself, then The Free Colonies | Does the world feel alive without you? |
+| 7. Galaxy | More planets, more systems, hyperjump | Does more space mean more fun? |
+| 8. Finish | Art, sound, menus, tuning | Is it worth releasing? |
+
+Stages 1 to 3 make up the first playable piece, **Verath Outpost**.
 
 ---
 
-## 📝 Open Questions
--## World Details
+## 🌿 World Details
 
 **Starting Planet:** Verath
 - Alien jungle biome
@@ -213,12 +217,13 @@ Key requirements from tech stack:
 - Ancient, overgrown feel
 - Dense flora, high humidity atmosphere
 
-**Faction 1 — The Remnant**
+**Faction 1 — The Remnant** (Military)
 - Military survivors of a collapsed galactic government
 - Disciplined, heavily armed
 - Goal: restore order through force
+- The first enemy the player faces
 
-**Faction 2 — The Free Colonies**
+**Faction 2 — The Free Colonies** (Economic)
 - Rebel colonists who broke from the government
 - Scrappy, resourceful
 - Goal: full independence from any central power
@@ -227,6 +232,25 @@ Key requirements from tech stack:
 - Arrives on Verath as an outsider
 - Neither faction trusts you at the start
 - Can ally, betray, or oppose either faction
+
+---
+
+## 🧩 To Be Designed
+Filled in when each one's stage comes up.
+
+- **Look:** simple, stylized shapes with strong green and purple color
+- **Saving:** stage 2. Game state is kept as plain data from the start so it can be saved
+- **Weapons and damage:** stage 3
+- **Player upgrades:** stages 2 and 3
+- **Sound:** basic effects as needed, full pass in stage 8
+
+---
+
+## 📝 Open Questions
+- How many factions at launch?
+- What does the start of the game teach, and how?
+- What is the final name?
+- For fun only, or to sell? Decide at stage 8
 
 ---
 

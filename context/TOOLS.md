@@ -1,6 +1,6 @@
 # Tools
 
-- **Engine:** Godot. `project.godot` is on 4.6. Moving to 4.8 is proposed and not done.
+- **Engine:** Godot 4.8 (4.8-stable).
 - **Language:** GDScript, with typed variables.
 - **Physics:** Jolt, already set in `project.godot`.
 - **Models:** simple built-in shapes first. Blender later.
