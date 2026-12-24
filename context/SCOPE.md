@@ -2,6 +2,10 @@
 
 **Stage 1 of 8: Camera switch.** Built and passing its automatic checks. Not tested in game by Scott yet.
 
+**Stage 2 of 8: Outpost** is built ahead on its own branch while stage 1 waits. It passes its automatic checks and is not tested in game. It merges after stage 1.
+
+Stage 2 is done when Scott can dig ore, smelt plates, put up a drill and walls in either view, quit, and find it all still there. The question it answers: is growing a base fun?
+
 Done when Scott can walk around a small patch of Verath in first person, press one key to lift the camera overhead, order one drone to move, and drop back into first person.
 
 The question it answers: does the switch feel good?
@@ -23,4 +27,6 @@ Mine ore, smelt plates, build a turret and drones, then hold off one Remnant rai
 Space, ships, trading, diplomacy, other planets, block-by-block building, finished art. Multiplayer is not planned.
 
 ## Later
-Nothing yet.
+- Sounds for digging, the smelter and building (no sound in the game yet).
+- Drones that carry ore from drills too far away to feed a smelter.
+- A way to see far-off ore rocks without walking the whole patch.

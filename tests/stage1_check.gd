@@ -18,6 +18,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	game = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Game
+	game.save_path = "user://stage1_check.json"
+	SaveFile.set_aside(game.save_path)
 	root.size = Vector2i(1600, 900)
 	root.add_child(game)
 	await _wait(0.6)
@@ -79,7 +81,7 @@ func _run() -> void:
 	await _wait(0.2)
 	_check("the drone keeps going while you drop back in", game.drone.has_order and game.drone.global_position.distance_to(drone_at) > 1.0)
 	await _wait(1.0)
-	_check("back in first person with all tasks done", game.view.blend == 0.0 and game.step == Game.Step.DONE)
+	_check("back in first person with the camera tasks done", game.view.blend == 0.0 and game.step == Game.Step.DIG)
 	await _shot("5_back_in_body")
 	await _wait_for_drone(10.0)
 	_check("the drone arrives", _flat(game.drone.global_position, game.drone.order_spot) < 0.6)

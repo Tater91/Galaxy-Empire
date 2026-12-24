@@ -4,11 +4,14 @@ extends CanvasLayer
 
 signal resumed
 signal quit_asked
+signal start_over_asked
 
 const INK := Color(0.92, 0.97, 0.94)
 const PANEL := Color(0.05, 0.08, 0.10, 0.72)
-const FIRST_PERSON_KEYS: String = "WASD walk   |   Shift run   |   Space jump   |   Tab lift the camera   |   Esc menu"
-const OVERHEAD_KEYS: String = "WASD slide   |   Wheel zoom   |   Q E turn   |   F find yourself   |   Left-click pick   |   Right-click send   |   Tab drop back in"
+const FIRST_PERSON_KEYS: String = "WASD walk   |   Shift run   |   Space jump   |   Hold left-click dig   |   E use   |   1-4 build   |   X take down   |   Tab lift the camera   |   Esc menu"
+const OVERHEAD_KEYS: String = "WASD slide   |   Wheel zoom   |   Q E turn   |   F find yourself   |   Left-click pick   |   Right-click send   |   1-4 build   |   X take down   |   Tab drop back in"
+const BUILDING_KEYS: String = "Left-click put it down   |   R turn it   |   Right-click or the same number to stop   |   Tab switch view"
+const NOTE_TIME: float = 2.5
 
 var _task: Label
 var _keys: Label
@@ -16,14 +19,27 @@ var _status: Label
 var _dot: ColorRect
 var _menu: Control
 var _settings: Settings
+var _prompt: Label
+var _note: Label
+var _note_left: float = 0.0
+var _overhead: bool = false
+var _building: bool = false
+var _start_over: Button
+var _cards: Dictionary[Blueprint, Label] = {}
 
 
-func setup(settings: Settings) -> void:
+func setup(settings: Settings, blueprints: Array[Blueprint]) -> void:
 	_settings = settings
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_task = _words(24, Control.PRESET_CENTER_TOP, Vector2(0, 28))
 	_keys = _words(17, Control.PRESET_CENTER_BOTTOM, Vector2(0, -24))
 	_status = _words(19, Control.PRESET_TOP_LEFT, Vector2(28, 28))
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_prompt = _words(20, Control.PRESET_CENTER, Vector2(0, 70))
+	_note = _words(20, Control.PRESET_CENTER_TOP, Vector2(0, 92))
+	_note.visible = false
+	show_prompt("")
+	_build_cards(blueprints)
 	_dot = ColorRect.new()
 	_dot.color = INK
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -36,9 +52,42 @@ func setup(settings: Settings) -> void:
 	_build_menu()
 
 
+func _process(delta: float) -> void:
+	_note_left -= delta
+	_note.visible = _note_left > 0.0 and not _note.text.is_empty()
+
+
 func show_view(overhead: bool) -> void:
+	_overhead = overhead
 	_dot.visible = not overhead
-	_keys.text = OVERHEAD_KEYS if overhead else FIRST_PERSON_KEYS
+	_update_keys()
+
+
+## Lights up the piece being placed and grays out what you can't pay for yet.
+func show_choice(chosen: Blueprint, state: OutpostState) -> void:
+	_building = chosen != null
+	_update_keys()
+	for blueprint: Blueprint in _cards:
+		var card := _cards[blueprint]
+		card.modulate.a = 1.0 if state.can_afford(blueprint) else 0.45
+		card.add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.35) if blueprint == chosen else INK)
+
+
+## What the thing in front of you does. Empty hides it.
+func show_prompt(text: String) -> void:
+	_prompt.visible = not text.is_empty()
+	if _prompt.text != text:
+		_prompt.text = text
+
+
+## A short message that goes away by itself. Empty clears the last one.
+func show_note(text: String) -> void:
+	_note.text = text
+	_note_left = NOTE_TIME
+
+
+func _update_keys() -> void:
+	_keys.text = BUILDING_KEYS if _building else (OVERHEAD_KEYS if _overhead else FIRST_PERSON_KEYS)
 
 
 func show_task(text: String) -> void:
@@ -51,6 +100,7 @@ func show_status(text: String) -> void:
 
 func show_menu(open: bool) -> void:
 	_menu.visible = open
+	_start_over.text = "Start over"
 
 
 func _words(size: int, corner: Control.LayoutPreset, shift: Vector2) -> Label:
@@ -98,8 +148,33 @@ func _build_menu() -> void:
 	_slider(column, "Mouse speed: %.1f", 0.2, 3.0, _settings.mouse_sensitivity, func(value: float) -> void: _settings.mouse_sensitivity = value)
 	_slider(column, "Camera lift time: %.1f seconds", 0.2, 2.5, _settings.lift_time, func(value: float) -> void: _settings.lift_time = value)
 	_button(column, "Back to the game", resumed.emit)
-	_button(column, "Quit", quit_asked.emit)
+	_start_over = _button(column, "Start over", _ask_start_over)
+	_button(column, "Save and quit", quit_asked.emit)
 	_menu.visible = false
+
+
+## The first press only asks, so one stray click can't wipe the outpost.
+func _ask_start_over() -> void:
+	if _start_over.text == "Start over":
+		_start_over.text = "Click again to clear your outpost"
+	else:
+		start_over_asked.emit()
+
+
+func _build_cards(blueprints: Array[Blueprint]) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(row)
+	for blueprint: Blueprint in blueprints:
+		var card := _words(18, Control.PRESET_TOP_LEFT, Vector2.ZERO)
+		card.text = "%d  %s\n%s" % [_cards.size() + 1, blueprint.title, blueprint.price()]
+		card.reparent(row, false)
+		_cards[blueprint] = card
+	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	row.position.y -= 76
 
 
 func _slider(column: Control, text: String, low: float, high: float, value: float, on_change: Callable) -> void:
@@ -119,10 +194,11 @@ func _slider(column: Control, text: String, low: float, high: float, value: floa
 	column.add_child(slider)
 
 
-func _button(column: Control, text: String, on_press: Callable) -> void:
+func _button(column: Control, text: String, on_press: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.add_theme_font_size_override(&"font_size", 21)
 	button.custom_minimum_size.y = 48
 	button.pressed.connect(on_press)
 	column.add_child(button)
+	return button

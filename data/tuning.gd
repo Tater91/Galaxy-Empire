@@ -41,3 +41,35 @@ extends Resource
 @export var fern_count: int = 2200
 @export var mushroom_count: int = 240
 @export var rock_count: int = 90
+
+@export_group("Mining")
+## Seconds of drilling for one ore by hand.
+@export var dig_time: float = 0.3
+@export var dig_reach: float = 4.5
+## Ore you can dig by hand before a deposit runs out. Drills reach deeper and never run out.
+@export var deposit_ore: int = 120
+@export var deposits_near: int = 3
+@export var deposits_far: int = 13
+
+@export_group("Machines")
+@export var ore_per_plate: int = 2
+@export var smelt_time: float = 1.5
+@export var smelter_holds: int = 40
+## Seconds for a drill to bring up one ore.
+@export var drill_time: float = 1.5
+@export var drill_holds: int = 40
+## A drill this close to a smelter feeds it by itself, measured center to center.
+@export var drill_feeds_within: float = 16.0
+@export var use_reach: float = 5.0
+
+@export_group("Building")
+@export var build_reach: float = 14.0
+## Most the ground may rise or fall under a piece.
+@export var steepest_drop: float = 1.4
+@export var smelter_ore: int = 20
+@export var drill_plates: int = 12
+@export var wall_plates: int = 2
+@export var lamp_plates: int = 3
+
+@export_group("Saving")
+@export var autosave_every: float = 60.0

@@ -8,6 +8,9 @@
 [ext_resource type="Script" path="res://scripts/command/commander.gd" id="6"]
 [ext_resource type="Script" path="res://scripts/units/drone.gd" id="7"]
 [ext_resource type="Script" path="res://scripts/ui/hud.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/outpost/outpost.gd" id="9"]
+[ext_resource type="Script" path="res://scripts/outpost/builder.gd" id="10"]
+[ext_resource type="Script" path="res://scripts/outpost/hand_drill.gd" id="11"]
 
 [node name="Game" type="Node3D"]
 script = ExtResource("1")
@@ -27,6 +30,15 @@ script = ExtResource("6")
 
 [node name="Drone" type="Node3D" parent="."]
 script = ExtResource("7")
+
+[node name="Outpost" type="Node3D" parent="."]
+script = ExtResource("9")
+
+[node name="Builder" type="Node3D" parent="."]
+script = ExtResource("10")
+
+[node name="HandDrill" type="Node3D" parent="."]
+script = ExtResource("11")
 
 [node name="Hud" type="CanvasLayer" parent="."]
 script = ExtResource("8")
