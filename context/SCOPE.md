@@ -1,6 +1,10 @@
 # Current scope
 
-**Stage 3 of 8: Raid.** The order from here is part 3 (The neighbor), then leveling ground, then part 4 (The mind), then part 5 (Backpack), then part 6 (Backup). Scott plays each one before the next begins.
+**Stage 4 of 9: Zones.** Next is 4A, the loop. Scott plays each part before the next begins.
+
+4A is done when Scott can walk or sprint all the way around a map about 1.2 km across, split into 9 zones, and come back to where he started without seeing or feeling the seam. It has a basic mini map and a global map that shows the planet as a globe with its zones. The guns and base building from stages 1 to 3 still work on it. Find out whether raiders and drones can chase across the seam, and how many zones can be busy at once.
+
+**The shape of the game** (Scott, 2026-12-25): overhead is only for building and orders, all his fighting is in first person, no digging on planets, and a planet that loops, split into zones that you must own to build and mine in. The ground is flat and loops. It is not a real ball.
 
 **Underground is out** (Scott, 2026-12-25). No tunnels, mines or bases below ground, so the outpost no longer waits on the ground. Drills go on surface deposits. The digging work moves to asteroids in stage 5.
 
@@ -26,30 +30,24 @@ Mine ore, smelt plates, build a turret and drones, then deal with a Remnant outp
 ## Stages
 1. Camera switch
 2. Outpost: mining, smelter, building, saving
-3. Raid, a shooter first, in six playable parts, with leveling ground going in between The neighbor and The mind:
-   - Guns: rifle, launcher, health, basic gun sounds, a few Scouts to shoot
-   - Defense: Breaker, turret, damage and repair, waves 1 and 2
-   - The neighbor: one Remnant outpost with guards and rich deposits near it, which can be destroyed and may hit back
-   - Leveling ground: flatten or build up a base site, within a limit
-   - The mind: its mood, its choices (leave alone, watch, warn, attack, clear you out), the reason on screen, slow rebuilding up to a limit
-   - Backpack, in two builds: first the backpack, the build menu, the bar, storage boxes and the workshop; then the helper drone building from storage in the overhead view, and stone walls
-   - Backup: drone bay, drones that follow or guard
-   - Left out: human soldiers, bosses, loot, ammo, armor, upgrades, vehicles, a Remnant economy, new Remnant outposts, other factions (stage 6)
-4. Liftoff. First, a small test that shifts the world around the player as they travel, because that is hard to add late. Then three playable parts:
-   - 4A: fly one premade block ship to one space sector, use the top-down view there, and land
-   - 4B: build and change your own ship from blocks
-   - 4C: save blueprints, build from them, a few premade ships
-5. Space outpost, in three playable parts:
-   - 5A: chew asteroids apart with your ship, then by ordering a ship
-   - 5B: one station, one factory, one asteroid mine, and a Remnant raid in space
-   - 5B, second part: attack warnings, commanding a base from afar, fights worked out without you
-   - 5C: a small sector map to jump around, and one automatic supply route
-6. Rivals: The Remnant earns, grows and spreads by itself, then The Free Colonies
-7. Galaxy: the second and third planets, jump gates, then the rest of about 8 to 12, hyperjump, the full sector map
-8. Finish: art, sound, menus, tuning
+3. Raid, a shooter first: guns, defense, and one Remnant outpost to destroy
+4. Zones, in four playable parts:
+   - 4A, the loop: a looping map with 9 zones, a mini map and a global map
+   - 4B, taking zones: Remnant outposts in some of them, clear one, plant a beacon, hold it, then build and mine there
+   - 4C, they push back: The Remnant's mood and choices with the reason on screen, outposts that grow from camp to outpost to fort, zones they take, warnings when yours is attacked, a few drones to send from above
+   - 4D, a rival: The Free Colonies
+5. Space. First, a small test that shifts the world around the player as they travel. Then:
+   - 5A: one premade ship and one asteroid field to mine
+   - 5B: a second ship that takes orders from above
+6. Shipyard: build your own ship from blocks, then blueprints
+7. Space outpost and trade: a station, a factory, an asteroid mine, a small sector map, one supply route
+8. Galaxy: the second and third planets, jump gates, then the rest of about 8 to 12, hyperjump, the full sector map
+9. Finish: art, sound, menus, tuning
+
+Waiting for a good spot, any time after 4B: the backpack, workshop and build menu, and leveling ground.
 
 ## Out of bounds until their stage
-Space, ships, trading, diplomacy, other planets, block-built ships and blueprints (stage 4), asteroid mining, space stations and the sector map (stage 5), block-built bases and stations (decided after stage 6), finished art. Multiplayer is not planned.
+Space, ships and asteroid mining (stage 5), block-built ships and blueprints (stage 6), space stations, the sector map and trading (stage 7), other planets (stage 8), diplomacy, block-built bases and stations (decided after stage 7), finished art (stage 9). Multiplayer is undecided.
 
 ## Later
 - Sounds for mining, the smelter and building (only the fight has sound so far).
