@@ -1,5 +1,5 @@
 # GALAXY EMPIRE — Master Game Design Document
-> Version 0.6 | Status: Stage 3, Raid
+> Version 0.7 | Status: Stage 3, Raid
 > Last Updated: December 2026
 
 ---
@@ -193,6 +193,16 @@ This starts in stage 3 with The Remnant and one outpost. In stage 6 the same rul
 2. **Block Building** — Design your own ships block by block. Arrives in stage 4. Block-built bases, factories and stations are decided after stage 6.
 
 Buildings need ground under them and drop if it is dug away.
+
+### Making, Carrying and Placing
+- What you dig goes into your backpack. A workshop turns plates and rock into building pieces, which you carry
+- The smelter and the workshop can be made by hand, so you can never get stuck
+- A build menu shows every piece, what it costs and how many you have. You drag pieces from it to a bar with nine slots. A slot holds a type, such as stone wall, and shows how many are left
+- The mouse wheel picks the shape while a piece is selected: straight, corner, T, cross or gate. You carry walls, never separate shapes. When a piece has too many shapes for the wheel, as ships will, a page of pictures opens
+- Storage boxes hold what you don't want to carry. The workshop uses your backpack and the boxes near it. Taking a piece down puts it back in your backpack
+- On foot you build from your backpack. From overhead you mark the spot, and your helper drone brings a piece from storage and builds it
+- The backpack has a limited number of slots, and like things stack. Weight waits until there is a ship or vehicle to haul with. You keep the backpack when you die
+- Each wall type does a different job: stone is cheap and weak, metal is the standard, armored comes later. Placing a better wall on an old one upgrades it
 
 ### Structure Types
 | Category | Examples |
