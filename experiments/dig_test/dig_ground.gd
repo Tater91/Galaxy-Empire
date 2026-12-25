@@ -1,0 +1,347 @@
+class_name DigGround
+extends Node3D
+## Ground you can dig anywhere. The hills use the same noise as the real game, but the
+## ground is solid all the way down instead of being a sheet.
+
+const LAYER_GROUND: int = 1
+## Nothing can be dug below this height.
+const BEDROCK: float = -40.0
+const CLEARING: float = 24.0
+## Ore in one cubic meter of an ore pocket.
+const ORE_PER_CUBE: float = 4.0
+## Rooms, halls and ramps are cut on the same 2 m squares the game builds on.
+const SQUARE: float = 2.0
+## Square cuts stop this far past the grid line, in grains. Marching cubes rounds a corner by whatever
+## is left of the grain the wall sits in, so stopping just past a sample point keeps corners sharp.
+const PAST: float = 0.05
+## Square cuts are stored this much stronger than plain digging, because the add-on rounds every
+## value to steps of 0.015 and a wall only depends on how the two values beside it compare.
+const FIRM: float = 8.0
+
+## Size of one grain of ground in meters. Smaller is finer and slower.
+var grain: float = 0.5
+## How far around you the ground is drawn at full detail, in meters.
+var sharp_reach: float = 48.0
+
+var terrain: VoxelLodTerrain
+## Ore pockets as x, y, z and radius.
+var pockets: Array[Vector4] = []
+var size: float
+
+var _tool: VoxelTool
+var _hills: ZN_FastNoiseLite
+var _look: ShaderMaterial
+var _unpaid: float = 0.0
+var _pieces: int = 0
+var _still_for: float = 0.0
+
+
+func build(new_size: float, world_seed: int, save_path: String) -> void:
+	size = new_size
+	_hills = ZN_FastNoiseLite.new()
+	_hills.noise_type = ZN_FastNoiseLite.TYPE_OPEN_SIMPLEX_2S
+	_hills.seed = world_seed
+	_hills.period = 1.0 / 0.014
+	_hills.fractal_octaves = 3
+	_place_pockets(world_seed)
+	_look = ShaderMaterial.new()
+	_look.shader = preload("res://ground.gdshader")
+	_look.set_shader_parameter(&"pockets", pockets)
+	_look.set_shader_parameter(&"pocket_count", pockets.size())
+	terrain = VoxelLodTerrain.new()
+	terrain.name = "Terrain"
+	terrain.generator = _make_generator()
+	terrain.mesher = VoxelMesherTransvoxel.new()
+	terrain.streaming_system = VoxelLodTerrain.STREAMING_SYSTEM_CLIPBOX
+	# The edges must line up with the biggest pieces, which are 128 m with 4 levels of detail.
+	# Otherwise the add-on reports errors and never finishes loading.
+	# The add-on's grain is always 1 unit. Its manual says to shrink the whole node evenly for finer ground.
+	terrain.scale = Vector3.ONE * grain
+	terrain.voxel_bounds = AABB(Vector3(-size * 0.5, -128, -size * 0.5) / grain, Vector3(size, 256, size) / grain)
+	terrain.lod_count = 4 + roundi(log(1.0 / grain) / log(2.0))
+	terrain.lod_distance = sharp_reach / grain
+	terrain.secondary_lod_distance = 64.0
+	terrain.view_distance = roundi(1024 / grain)
+	terrain.collision_lod_count = 2
+	terrain.collision_layer = LAYER_GROUND
+	terrain.collision_mask = 0
+	terrain.full_load_mode_enabled = true
+	terrain.threaded_update_enabled = true
+	terrain.material = _look
+	add_child(terrain)
+	if not save_path.is_empty():
+		var stream := VoxelStreamSQLite.new()
+		stream.database_path = save_path
+		terrain.stream = stream
+	_tool = terrain.get_voxel_tool()
+	_tool.channel = VoxelBuffer.CHANNEL_SDF
+
+
+## Loads the ground around something. It has to wait for saved digging to come back first:
+## the add-on never draws the ground for a viewer that was there before the save finished loading.
+func follow(thing: Node3D, distance: int = 1024, seen: bool = true) -> void:
+	while not _tool.is_area_editable(AABB(Vector3.ZERO, Vector3.ONE)):
+		await get_tree().process_frame
+	var viewer := VoxelViewer.new()
+	viewer.view_distance = distance
+	viewer.requires_visuals = seen
+	thing.add_child(viewer)
+
+
+## Digging waits for this. The add-on remembers a hole dug while the ground is still
+## loading, but doesn't show it or let you into it until the same spot is dug again.
+func is_ready() -> bool:
+	return _pieces > 0 and _still_for > 0.5
+
+
+func _process(delta: float) -> void:
+	if is_ready():
+		return
+	var now := terrain.debug_get_mesh_block_count()
+	_still_for = _still_for + delta if now == _pieces else 0.0
+	_pieces = now
+
+
+## The untouched ground height, worked out from the seed alone.
+func natural_height(x: float, z: float) -> float:
+	var wild := smoothstep(CLEARING * 0.8, CLEARING * 2.2, Vector2(x, z).length())
+	var edge := smoothstep(0.80, 1.0, maxf(absf(x), absf(z)) / (size * 0.5))
+	return _hills.get_noise_2d(x, z) * 9.0 * wild + edge * 24.0
+
+
+## First ground at or below a spot. Unlike the game's height_at, it works inside a mine.
+func floor_below(spot: Vector3) -> float:
+	# Not the add-on's own raycast: with the ground shrunk for a finer grain it answers wrong.
+	var at := Vector3i((spot / grain).round())
+	var last := _tool.get_voxel_f(at)
+	while at.y * grain > BEDROCK - 2.0:
+		at.y -= 1
+		var here := _tool.get_voxel_f(at)
+		if here < 0.0:
+			return (at.y + here / (here - maxf(last, 0.0))) * grain
+		last = here
+	return NAN
+
+
+## True if this spot is inside solid ground.
+func is_solid(spot: Vector3) -> bool:
+	return _tool.get_voxel_f(Vector3i((spot / grain).round())) < 0.0
+
+
+func can_edit(spot: Vector3, radius: float) -> bool:
+	return _can_edit(AABB(spot - Vector3.ONE * radius, Vector3.ONE * radius * 2.0))
+
+
+func _can_edit(area: AABB) -> bool:
+	var half := size * 0.5 - 4.0
+	if not is_ready() or area.position.y < BEDROCK or maxf(absf(area.position.x), absf(area.end.x)) > half or maxf(absf(area.position.z), absf(area.end.z)) > half:
+		return false
+	return _tool.is_area_editable(AABB(area.position / grain, area.size / grain).grow(3.0))
+
+
+## Digs a ball out of the ground. Returns the whole ore that came loose.
+func dig(spot: Vector3, radius: float) -> int:
+	if not can_edit(spot, radius):
+		return 0
+	var near := _pockets_near(spot, radius)
+	var before := _solid_ore(spot, radius, near)
+	_tool.mode = VoxelTool.MODE_REMOVE
+	_tool.do_sphere(spot / grain, radius / grain)
+	return _pay(before - _solid_ore(spot, radius, near))
+
+
+func raise(spot: Vector3, radius: float) -> void:
+	if can_edit(spot, radius):
+		_tool.mode = VoxelTool.MODE_ADD
+		_tool.do_sphere(spot / grain, radius / grain)
+
+
+## Cuts and fills a round pad so its top is level with the given height.
+func flatten(center: Vector3, radius: float, tall: float = 6.0) -> void:
+	if not can_edit(center, maxf(radius, tall)):
+		return
+	var corner := Vector3i(((center - Vector3(radius, tall, radius)) / grain).floor())
+	var piece := _copy(corner, Vector3i(ceili(radius * 2.0 / grain) + 2, ceili(tall * 2.0 / grain) + 1, ceili(radius * 2.0 / grain) + 2))
+	var count := piece.get_size()
+	for z: int in count.z:
+		for x: int in count.x:
+			if Vector2((corner.x + x) * grain - center.x, (corner.z + z) * grain - center.z).length() > radius:
+				continue
+			for y: int in count.y:
+				piece.set_voxel_f(clampf(corner.y + y - center.y / grain, -FIRM, FIRM), x, y, z, VoxelBuffer.CHANNEL_SDF)
+	_tool.paste(corner, piece, 1 << VoxelBuffer.CHANNEL_SDF)
+
+
+## Cuts a square stretch of hall, room or ramp, or fills it back in. It starts at the middle of the
+## near edge of the floor and runs along `way`, a flat direction on the grid. `rise` tilts the floor
+## and roof together. Returns the ore that came loose.
+func cut(start: Vector3, way: Vector3, width: float, length: float, height: float, rise: float = 0.0, fill: bool = false) -> int:
+	var side := Vector3(-way.z, 0, way.x)
+	var area := AABB(start - side * width * 0.5, Vector3.ZERO).expand(start + side * width * 0.5 + way * length + Vector3(0, height + maxf(rise, 0.0), 0))
+	area = area.expand(start + Vector3(0, minf(rise, 0.0), 0))
+	if not _can_edit(area):
+		return 0
+	var middle := area.get_center()
+	var reach := area.size.length() * 0.5
+	var near := _pockets_near(middle, reach)
+	var before := _solid_ore(middle, reach, near)
+	_reshape(area, func(at: Vector3, old: float, under: float) -> float:
+		var from := at - start
+		var along := from.dot(way)
+		var up := from.y - rise * along / length
+		# How far inside the shape, in grains. Every side is moved out by a hair: see PAST.
+		var across := minf(minf(along, length - along), width * 0.5 - absf(from.dot(side))) / grain + PAST
+		var level := minf(up, height - up) / grain + PAST
+		if fill:
+			return minf(old, (PAST * 2.0 - minf(across, level)) * FIRM)
+		# A tilted floor crosses between sample points. Weakening floors keeps the barely open edge
+		# grains from pulling them up beside the walls, and lets ramps and halls meet without a lip.
+		if absf(level) < 1.0 + PAST * 0.9 and (rise != 0.0 or up < height * 0.5):
+			level *= PAST
+			# Set the two grains the floor passes between together, so it lands at exactly this height.
+			if across >= 0.0 and up < height * 0.5 and (old if level < 0.0 else under) < 0.0:
+				return minf(across, level) * FIRM
+		return maxf(old, minf(across, level) * FIRM), fill)
+	return _pay(before - _solid_ore(middle, reach, near))
+
+
+## How much of a building's footprint still has ground right under it, from 0 to 1.
+func support_under(center: Vector3, half: float) -> float:
+	var held := 0
+	for x: float in [-half, 0.0, half]:
+		for z: float in [-half, 0.0, half]:
+			held += int(is_solid(center + Vector3(x, -1.0, z)))
+	return held / 9.0
+
+
+func slice_at(height: float) -> void:
+	RenderingServer.global_shader_parameter_set(&"slice_height", height)
+
+
+func save() -> VoxelSaveCompletionTracker:
+	return terrain.save_modified_blocks()
+
+
+## Runs `change(spot, old value, old value of the grain under it) -> new value` over every grain in an area. Below 0 is solid, in grains.
+func _reshape(area: AABB, change: Callable, close_cracks: bool) -> void:
+	var corner := Vector3i((area.position / grain).floor()) - Vector3i.ONE * 2
+	var count := Vector3i((area.end / grain).ceil()) + Vector3i.ONE * 3 - corner
+	var piece := _copy(corner, count)
+	for z: int in count.z:
+		for x: int in count.x:
+			var under := -1.0
+			for y: int in count.y:
+				var old := piece.get_voxel_f(x, y, z, VoxelBuffer.CHANNEL_SDF)
+				var new: float = change.call(Vector3(corner + Vector3i(x, y, z)) * grain, old, under)
+				under = old
+				if new != old:
+					piece.set_voxel_f(clampf(new, -FIRM * 2.0, FIRM * 2.0), x, y, z, VoxelBuffer.CHANNEL_SDF)
+	if close_cracks:
+		_close_cracks(piece)
+	_tool.paste(corner, piece, 1 << VoxelBuffer.CHANNEL_SDF)
+
+
+func _copy(corner: Vector3i, count: Vector3i) -> VoxelBuffer:
+	var piece := VoxelBuffer.new()
+	piece.create(count.x, count.y, count.z)
+	_tool.copy(corner, piece, 1 << VoxelBuffer.CHANNEL_SDF)
+	return piece
+
+
+## A square cut leaves its edge grains barely open. Once the cut is filled, any of those with no
+## real opening beside them would be left as a hairline crack.
+func _close_cracks(piece: VoxelBuffer) -> void:
+	var cracks: Array[Vector3i] = []
+	var count := piece.get_size()
+	for z: int in range(1, count.z - 1):
+		for x: int in range(1, count.x - 1):
+			for y: int in range(1, count.y - 1):
+				var here := piece.get_voxel_f(x, y, z, VoxelBuffer.CHANNEL_SDF)
+				if here >= 0.0 and here <= PAST * 2.0 * FIRM and not _open_beside(piece, x, y, z):
+					cracks.append(Vector3i(x, y, z))
+	for at: Vector3i in cracks:
+		piece.set_voxel_f((PAST - 1.0) * FIRM, at.x, at.y, at.z, VoxelBuffer.CHANNEL_SDF)
+
+
+func _open_beside(piece: VoxelBuffer, x: int, y: int, z: int) -> bool:
+	for i: int in 27:
+		if piece.get_voxel_f(x + i % 3 - 1, y + i / 3 % 3 - 1, z + i / 9 - 1, VoxelBuffer.CHANNEL_SDF) > PAST * 2.0 * FIRM:
+			return true
+	return false
+
+
+func _pay(cubes: float) -> int:
+	_unpaid += maxf(cubes, 0.0) * ORE_PER_CUBE
+	var ore := int(_unpaid)
+	_unpaid -= ore
+	return ore
+
+
+func _pockets_near(spot: Vector3, radius: float) -> Array:
+	return pockets.filter(func(pocket: Vector4) -> bool: return Vector3(pocket.x, pocket.y, pocket.z).distance_to(spot) < pocket.w + radius + 1.0)
+
+
+## Cubic meters of ore still solid near a spot.
+func _solid_ore(spot: Vector3, radius: float, near: Array) -> float:
+	if near.is_empty():
+		return 0.0
+	var total := 0.0
+	var reach := ceili(radius / grain) + 1
+	var corner := Vector3i((spot / grain).floor()) - Vector3i.ONE * reach
+	var piece := _copy(corner, Vector3i(reach * 2 + 1, reach * 2 + 1, reach * 2 + 1))
+	for z: int in piece.get_size().z:
+		for x: int in piece.get_size().x:
+			for y: int in piece.get_size().y:
+				var at := Vector3(corner + Vector3i(x, y, z)) * grain
+				for pocket: Vector4 in near:
+					if at.distance_to(Vector3(pocket.x, pocket.y, pocket.z)) < pocket.w:
+						total += clampf(0.5 - piece.get_voxel_f(x, y, z, VoxelBuffer.CHANNEL_SDF), 0.0, 1.0)
+						break
+	return total * grain ** 3
+
+
+## Some pockets break the surface. The rest are 8 to 30 meters down, and bigger the deeper they are.
+func _place_pockets(world_seed: int) -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = world_seed + 2
+	pockets.append(Vector4(14, natural_height(14, 2) - 0.6, 2, 2.2))
+	pockets.append(Vector4(0, -14, -22, 4.0))
+	for i: int in 46:
+		var at := Vector2(random.randf_range(-100, 100), random.randf_range(-100, 100))
+		var top := natural_height(at.x, at.y)
+		if i < 12:
+			pockets.append(Vector4(at.x, top - 0.6, at.y, 2.2))
+		else:
+			var deep := random.randf_range(8.0, 30.0)
+			pockets.append(Vector4(at.x, maxf(top - deep, BEDROCK + 6.0), at.y, lerpf(2.5, 5.0, deep / 30.0)))
+
+
+func _make_generator() -> VoxelGeneratorGraph:
+	var generator := VoxelGeneratorGraph.new()
+	var graph := generator.get_main_function()
+	var add := func(kind: int, inputs: Array, params: Dictionary = {}) -> int:
+		var node := graph.create_node(kind, Vector2.ZERO)
+		# Otherwise a plain number on an x or z input is quietly swapped for the position.
+		graph.set_node_default_inputs_autoconnect(node, false)
+		for i: int in inputs.size():
+			if inputs[i] is int:
+				graph.add_connection(inputs[i], 0, node, i)
+			else:
+				graph.set_node_default_input(node, i, inputs[i])
+		for key: String in params:
+			graph.set_node_param_by_name(node, key, params[key])
+		return node
+	var x: int = add.call(VoxelGraphFunction.NODE_MULTIPLY, [add.call(VoxelGraphFunction.NODE_INPUT_X, []), grain])
+	var y: int = add.call(VoxelGraphFunction.NODE_MULTIPLY, [add.call(VoxelGraphFunction.NODE_INPUT_Y, []), grain])
+	var z: int = add.call(VoxelGraphFunction.NODE_MULTIPLY, [add.call(VoxelGraphFunction.NODE_INPUT_Z, []), grain])
+	var rolling: int = add.call(VoxelGraphFunction.NODE_FAST_NOISE_2D, [x, z], {"noise": _hills})
+	var away: int = add.call(VoxelGraphFunction.NODE_DISTANCE_2D, [x, z, 0.0, 0.0])
+	var wild: int = add.call(VoxelGraphFunction.NODE_SMOOTHSTEP, [away], {"edge0": CLEARING * 0.8, "edge1": CLEARING * 2.2})
+	var hills: int = add.call(VoxelGraphFunction.NODE_MULTIPLY, [add.call(VoxelGraphFunction.NODE_MULTIPLY, [rolling, wild]), 9.0])
+	var far: int = add.call(VoxelGraphFunction.NODE_MAX, [add.call(VoxelGraphFunction.NODE_ABS, [x]), add.call(VoxelGraphFunction.NODE_ABS, [z])])
+	var edge: int = add.call(VoxelGraphFunction.NODE_SMOOTHSTEP, [far], {"edge0": 0.4 * size, "edge1": 0.5 * size})
+	var height: int = add.call(VoxelGraphFunction.NODE_ADD, [hills, add.call(VoxelGraphFunction.NODE_MULTIPLY, [edge, 24.0])])
+	add.call(VoxelGraphFunction.NODE_OUTPUT_SDF, [add.call(VoxelGraphFunction.NODE_MULTIPLY, [add.call(VoxelGraphFunction.NODE_SUBTRACT, [y, height]), 1.0 / grain])])
+	var result: Dictionary = generator.compile()
+	assert(result.success, str(result))
+	return generator

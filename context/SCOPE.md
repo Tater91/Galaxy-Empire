@@ -1,6 +1,6 @@
 # Current scope
 
-**Stage 3 of 8: Raid.** Part 3, The neighbor, is built and waiting for Scott to play it. It no longer waits for diggable ground: on 2026-12-25 Scott chose to leave out underground mining and bases. Parts 4 (The mind) and 5 (Backup) follow. Scott plays each one before the next begins.
+**Stage 3 of 8: Raid.** Part 3, The neighbor, is built and waiting for Scott to play it. It no longer waits for diggable ground: on 2026-12-25 Scott chose to leave out underground mining and bases. Then come part 4 (The mind), part 5 (Backpack) and part 6 (Backup). Scott plays each one before the next begins.
 
 Two rich ore rocks stand inside the guards' reach, because Scott wants the better deposits in the dangerous places. More kinds of ore and danger zones come later.
 
@@ -30,11 +30,12 @@ Mine ore, smelt plates, build a turret and drones, then deal with a Remnant outp
 ## Stages
 1. Camera switch
 2. Outpost: mining, smelter, building, saving
-3. Raid, a shooter first, in five playable parts, with the diggable ground going in between Defense and The neighbor:
+3. Raid, a shooter first, in six playable parts, with the diggable ground going in between Defense and The neighbor:
    - Guns: rifle, launcher, health, basic gun sounds, a few Scouts to shoot
    - Defense: Breaker, turret, damage and repair, waves 1 and 2
    - The neighbor: one Remnant outpost with guards, which can be destroyed and may hit back
    - The mind: its mood, its choices (leave alone, watch, warn, attack, clear you out), the reason on screen, slow rebuilding up to a limit
+   - Backpack, in two builds: first the backpack, the build menu, the bar, storage boxes and the workshop; then the helper drone building from storage in the overhead view, and stone walls
    - Backup: drone bay, drones that follow or guard
    - Left out: human soldiers, bosses, loot, ammo, armor, upgrades, vehicles, a Remnant economy, new Remnant outposts, other factions (stage 6)
 4. Liftoff. First, a small test that shifts the world around the player as they travel, because that is hard to add late. Then three playable parts:
