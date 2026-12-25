@@ -69,7 +69,7 @@ func _physics_process(delta: float) -> void:
 			arrived.emit()
 		else:
 			var speed := minf(_tuning.drone_speed, sqrt(2.0 * _tuning.drone_acceleration * 0.6 * distance))
-			wanted = _steer(to_go / distance, distance) * speed
+			wanted = _world.steer(position, to_go / distance, distance, _tuning.drone_radius) * speed
 	_velocity = _velocity.move_toward(wanted, _tuning.drone_acceleration * delta)
 	position += _velocity * delta
 	_push_out_of_obstacles()
@@ -77,26 +77,6 @@ func _physics_process(delta: float) -> void:
 	var floor_height := maxf(_world.height_at(position.x, position.z), _world.height_at(ahead.x, ahead.z))
 	position.y = lerpf(position.y, floor_height + _tuning.drone_hover_height, 1.0 - exp(-6.0 * delta))
 	_pose(delta)
-
-
-## Bends the path sideways around whatever is in the way.
-func _steer(direction: Vector3, distance: float) -> Vector3:
-	var result := Vector2(direction.x, direction.z)
-	var forward := result
-	for thing: Vector3 in _world.obstacles:
-		var offset := Vector2(thing.x - position.x, thing.y - position.z)
-		var gap := thing.z + _tuning.drone_radius + 0.4
-		var along := offset.dot(forward)
-		if along < 0.0 or along > minf(6.0, distance) + gap:
-			continue
-		var across := offset.dot(forward.orthogonal())
-		if absf(across) >= gap:
-			continue
-		var side := -1.0 if across > 0.0 else 1.0
-		var closeness := 1.0 - clampf((offset.length() - gap) / 6.0, 0.0, 1.0)
-		result += forward.orthogonal() * side * closeness * 1.8
-	result = result.normalized()
-	return Vector3(result.x, 0, result.y)
 
 
 func _push_out_of_obstacles() -> void:

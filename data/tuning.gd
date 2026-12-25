@@ -71,5 +71,58 @@ extends Resource
 @export var wall_plates: int = 2
 @export var lamp_plates: int = 3
 
+@export_group("You in a fight")
+@export var player_health: float = 100.0
+## Seconds without being hit before you start to heal.
+@export var heal_after: float = 5.0
+@export var heal_per_second: float = 12.0
+## Seconds between going down and waking up at your base.
+@export var wake_after: float = 5.0
+## Seconds after waking up when nothing can hurt you.
+@export var wake_safe_time: float = 2.0
+
+@export_group("Rifle")
+@export var rifle_damage: float = 10.0
+@export var rifle_shots_per_second: float = 8.0
+@export var rifle_range: float = 160.0
+## Heat runs from 0 to 1. At 1 the rifle locks until it is fully cool.
+@export var rifle_heat_per_shot: float = 0.055
+@export var rifle_cool_per_second: float = 0.55
+@export var rifle_cool_delay: float = 0.25
+
+@export_group("Launcher")
+@export var launcher_damage: float = 120.0
+## Share of the damage left at the very edge of the blast.
+@export var launcher_edge_share: float = 0.35
+@export var launcher_blast: float = 5.0
+@export var launcher_reload: float = 2.5
+@export var launcher_speed: float = 34.0
+@export var launcher_drop: float = 9.0
+
+@export_group("Scouts")
+@export var scouts_called: int = 4
+@export var scout_health: float = 40.0
+@export var scout_speed: float = 9.5
+@export var scout_acceleration: float = 24.0
+@export var scout_hover: float = 1.3
+## How high a Scout climbs when walls or trees keep it from seeing you.
+@export var scout_climb: float = 4.8
+@export var scout_climb_after: float = 2.0
+## How far from you they circle.
+@export var scout_circle: float = 11.0
+@export var scout_sight: float = 24.0
+@export var scout_start_distance: float = 52.0
+## Seconds of glowing before it fires, so you can react.
+@export var scout_warn_time: float = 0.45
+@export var scout_burst: int = 3
+@export var scout_burst_gap: float = 0.14
+@export var scout_rest_min: float = 1.9
+@export var scout_rest_max: float = 3.1
+@export var scout_bolt_damage: float = 5.0
+@export var scout_bolt_speed: float = 30.0
+@export var scout_spread_degrees: float = 2.0
+## Most Scouts that may be shooting at the same moment.
+@export var scouts_firing_at_once: int = 2
+
 @export_group("Saving")
 @export var autosave_every: float = 60.0

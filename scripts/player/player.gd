@@ -1,8 +1,14 @@
 class_name Player
 extends CharacterBody3D
-## You, on foot. Stays standing here while you command from above.
+## You, on foot. Stays standing here while you command from above, and can be hurt there.
+
+signal hurt(from: Vector3)
+signal went_down
+signal woke_up
 
 const EYE_HEIGHT: float = 1.65
+const DOWN_EYE_HEIGHT: float = 0.4
+const CHEST_HEIGHT: float = 1.1
 const LOOK_SCALE: float = 0.0022
 const LOOK_LIMIT: float = 1.5
 
@@ -11,16 +17,24 @@ var in_control: bool = true
 var look_yaw: float = 0.0
 var look_pitch: float = 0.0
 var walked: float = 0.0
+var health: float
+## Knocked out, waiting to wake up at the base.
+var down: bool = false
+var wakes_in: float = 0.0
 
 var _tuning: Tuning
 var _settings: Settings
 var _model: MeshInstance3D
+var _eye: float = EYE_HEIGHT
+var _since_hurt: float = INF
+var _safe_for: float = 0.0
 
 
 func setup(tuning: Tuning, settings: Settings) -> void:
 	_tuning = tuning
 	_settings = settings
-	collision_layer = 4
+	health = tuning.player_health
+	collision_layer = VerathPatch.LAYER_PLAYER
 	collision_mask = VerathPatch.LAYER_GROUND | VerathPatch.LAYER_SOLID
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.4
@@ -41,11 +55,43 @@ func setup(tuning: Tuning, settings: Settings) -> void:
 
 func eye_transform() -> Transform3D:
 	var facing := Basis(Vector3.UP, look_yaw) * Basis(Vector3.RIGHT, look_pitch)
-	return Transform3D(facing, get_global_transform_interpolated().origin + Vector3(0, EYE_HEIGHT, 0))
+	return Transform3D(facing, get_global_transform_interpolated().origin + Vector3(0, _eye, 0))
 
 
 func set_body_visible(show_body: bool) -> void:
 	_model.visible = show_body
+
+
+func chest() -> Vector3:
+	return global_position + Vector3(0, CHEST_HEIGHT, 0)
+
+
+func take_hit(amount: float, from: Vector3) -> void:
+	if down or _safe_for > 0.0:
+		return
+	health = maxf(0.0, health - amount)
+	_since_hurt = 0.0
+	hurt.emit(from)
+	if health <= 0.0:
+		down = true
+		wakes_in = _tuning.wake_after
+		_model.rotation.x = -PI * 0.5
+		_model.position.y = 0.3
+		went_down.emit()
+
+
+## Puts you back on your feet somewhere safe.
+func wake_at(spot: Vector3) -> void:
+	down = false
+	health = _tuning.player_health
+	_safe_for = _tuning.wake_safe_time
+	_since_hurt = INF
+	velocity = Vector3.ZERO
+	position = spot + Vector3(0, 0.1, 0)
+	_model.rotation.x = 0.0
+	_model.position.y = 0.0
+	_eye = EYE_HEIGHT
+	reset_physics_interpolation()
 
 
 func look(motion: Vector2) -> void:
@@ -54,9 +100,14 @@ func look(motion: Vector2) -> void:
 	look_pitch = clampf(look_pitch - motion.y * amount, -LOOK_LIMIT, LOOK_LIMIT)
 
 
+func _process(delta: float) -> void:
+	_eye = lerpf(_eye, DOWN_EYE_HEIGHT if down else EYE_HEIGHT, 1.0 - exp(-7.0 * delta))
+
+
 func _physics_process(delta: float) -> void:
+	_mend(delta)
 	var wish := Vector2.ZERO
-	if in_control:
+	if in_control and not down:
 		wish = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
 		if is_on_floor() and Input.is_action_just_pressed(&"jump"):
 			velocity.y = _tuning.jump_speed
@@ -71,6 +122,18 @@ func _physics_process(delta: float) -> void:
 	var before := global_position
 	move_and_slide()
 	walked += Vector2(global_position.x - before.x, global_position.z - before.z).length()
+
+
+func _mend(delta: float) -> void:
+	_safe_for -= delta
+	if down:
+		wakes_in -= delta
+		if wakes_in <= 0.0:
+			woke_up.emit()
+		return
+	_since_hurt += delta
+	if _since_hurt >= _tuning.heal_after:
+		health = minf(_tuning.player_health, health + _tuning.heal_per_second * delta)
 
 
 func _build_model() -> ArrayMesh:
