@@ -1,6 +1,6 @@
 # Current scope
 
-**Stage 3 of 8: Raid.** Part 3, The neighbor, is built and waiting for Scott to play it. It no longer waits for diggable ground: on 2026-12-25 Scott chose to leave out underground mining and bases. Then come part 4 (The mind), part 5 (Backpack) and part 6 (Backup). Scott plays each one before the next begins.
+**Stage 3 of 8: Raid.** Part 3, The neighbor, is built and waiting for Scott to play it. It no longer waits for diggable ground: on 2026-12-25 Scott said yes to dropping underground mining and bases. The design doc change for that is written up and waiting for his OK. Then come part 4 (The mind), part 5 (Backpack) and part 6 (Backup). Scott plays each one before the next begins.
 
 Two rich ore rocks stand inside the guards' reach, because Scott wants the better deposits in the dangerous places. More kinds of ore and danger zones come later.
 
