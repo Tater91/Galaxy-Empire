@@ -11,7 +11,7 @@ It works with the standard Godot 4.8 download.
 ## Run
 - Play: `godot --path experiments/dig_test`
 - Checks: `experiments/dig_test/run_checks.sh`
-- Pictures of rooms: `godot --path experiments/dig_test --script res://rooms.gd -- FOLDER`
+- Pictures of a base being laid out and mined: `godot --path experiments/dig_test --script res://plan.gd -- FOLDER` (the folder has to exist)
 - Pictures of the digging tools: `godot --path experiments/dig_test --script res://feel.gd -- FOLDER`
 - Pictures: `godot --path experiments/dig_test --script res://shots.gd -- FOLDER`
 - Windows: `godot --headless --path experiments/dig_test --export-pack Windows build/DigTest.pck`, then put
@@ -29,12 +29,15 @@ It works with the standard Godot 4.8 download.
 9. Smooth ground cuts outside corners off by almost one grain. `sharp_corners.gd` finds those grains beside square cuts and draws and collides the missing piece as a small box, which brings a doorway corner from 46 cm off to 2 cm. Inside corners stay sharp if the wall stops just past a sample point (`PAST`).
 10. A floor is stored weaker than a wall so that ramps come out smooth. Where a flat floor ends at a drop, such as a niche in a wall, it has to be stored firm, or the wall below sags in.
 
-## The tools
-- Smooth: dig a ball, or level. Looking within about 17 degrees of level keeps the tunnel floor level. Lumps left hanging in the air are cleared.
-- Grid: block (1, 2 or 4 m), room and hall, ramp. All line up with the 2 m building squares.
-- Right-click builds up or fills, and uses rock that digging gave you.
-- From above, drag out a room and it is dug square by square.
-- Digging takes time by the cubic meter: 14, 32 or 75 a second with the three drills. These are guesses to be tuned by playing.
+## How digging works
+- The drill takes rough bites of 2 to 3 m. There are no square cutters. Looking within about 17 degrees of level keeps the tunnel floor level. Lumps left hanging in the air are cleared.
+- Ground has health by material: dirt, rock, ore, and hard rock below 20 m. The drill sets how fast it breaks. A weak drill is slow on hard rock, never stopped. Every number is in `dig_rules.gd`, and all of them are guesses to be tuned by playing.
+- No health is shown on screen. Cracks spread as a bite weakens, and chips, sparks and the drill's sound change with how hard the ground is for that drill.
+- Damage stays when you look away and heals after 2 minutes. It is kept by 1 m block and is not saved.
+- Material goes by depth below the untouched ground, so rock you fill back in counts as whatever was there before.
+- From above you lay out rooms, halls and ramps on the 2 m building squares (`dig_plan.gd`). Nothing digs itself. On foot, Z locks the drill to the plan so it can't cut outside it.
+- Finished floors are flat. Walls and ceilings are rough, by up to 11 cm and only ever outward, so a full 2 m block still fits every square.
+- Right-click builds up, or patches a wall you cut past when locked. It uses rock that digging gave you.
 - All sounds are made by math in `dig_feel.gd`. No outside sound files.
 
 ## Grain size, measured without drawing
@@ -44,14 +47,7 @@ It works with the standard Godot 4.8 download.
 | 0.5 m (used) | 2.2 ms | 7 ms | 46 cm, or 2 cm with the corner pieces |
 | 0.25 m | 5.2 ms | 36 ms | 19 cm |
 
-## Cost of one bite at 0.5 m, corner pieces included, measured without drawing
-| Bite | Average | Slowest |
-| --- | --- | --- |
-| 2 m block | 1.8 ms | 2.7 ms |
-| 4 x 2 x 3 m | 2.7 ms | 3.0 ms |
-| 8 x 2 x 4 m | 6.6 ms | 7.2 ms (19.5 ms once, on a busy machine) |
-| 10 x 2 x 6 m, the widest | 10.6 ms | 13.4 ms |
-| Ball 3.2 m across | 2.1 ms | 2.9 ms |
-| Ball 8 m across | 8.7 ms | 10.0 ms |
+## Cost of one locked bite at 0.5 m, corner pieces included, measured without drawing
+About 8 ms usual and 14 to 21 ms slowest over a whole base (138 to 165 bites, ramp, room and halls). It is only paid when a bite breaks loose, not while drilling.
 
 A frame at 60 a second is 16.7 ms.

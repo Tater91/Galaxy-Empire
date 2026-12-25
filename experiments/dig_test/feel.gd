@@ -1,6 +1,5 @@
 extends SceneTree
-## Uses the blended tool with real mouse buttons: single blocks, smooth digging, filling, and a room
-## marked from above. With a folder as the last word it also takes pictures.
+## Uses the blended tool with real mouse buttons: wearing rock down, tunneling, and filling. With a folder as the last word it also takes pictures.
 
 var _test: Node3D
 var _failed: int = 0
@@ -74,86 +73,84 @@ func _run() -> void:
 	_test._lamp.visible = true
 	await _steps(60)
 
-	walker.position.x = 1.5
+	# Damage: how long a bite takes, that it stays, and that it goes by material and drill.
+	walker.position = Vector3(3, -9.9, -24)
 	await _steps(10)
-	_test.job = 2
-	_test.side = 1.0
-	var rock: float = _test.rock
+	var began := _test._uses as int
 	_button(MOUSE_BUTTON_LEFT, true)
-	await _steps(8)
+	await _steps(16)
 	_button(MOUSE_BUTTON_LEFT, false)
-	await _steps(30)
-	_check("one click takes one 1 m block", absf(_test.rock - rock - 1.0) < 0.6 and _test._uses == 1, "%.2f cubic meters, %d cuts" % [_test.rock - rock, _test._uses])
-	await _snap("one-block")
-	_test.side = 2.0
-	walker.position.x = 5.0
-	await _steps(10)
+	await _steps(3)
+	_check("letting go early leaves the rock damaged, not broken", _test._uses == began and ground.worn_count() > 0, "%d damaged blocks" % ground.worn_count())
+	_button(MOUSE_BUTTON_LEFT, true)
+	await _steps(4)
+	var left: float = _test._bite.health / _test._bite.whole
+	_check("the damage is still there when you come back", left < 0.85 and left > 0.2, "%.0f%% of its health left" % (left * 100))
+	var steps := 0
+	while _test._uses == began and steps < 300:
+		steps += 1
+		await physics_frame
+	_button(MOUSE_BUTTON_LEFT, false)
+	_check("then it breaks, and pays rock", _test._uses == began + 1 and _test.rock > 100.0, "%.1f cubic meters" % (_test.rock - 100.0))
+	await _steps(20)
+	await _snap("one-bite")
 	_button(MOUSE_BUTTON_LEFT, true)
 	await _steps(20)
-	await _snap("cutting")
-	await _steps(200)
+	await _snap("drilling")
 	_button(MOUSE_BUTTON_LEFT, false)
-	await _steps(30)
-	var sharp := 0.0
-	for i: int in 60:
-		# Down the open edge of the 2 m niche, from inside the room.
-		var from := Vector3(4.0 - 0.01 - i * 0.01, -9.3, -24)
-		var hit := _ray(from, from + Vector3(0, 0, -4))
-		if hit.is_empty() or absf(hit.position.z + 26.0) > 0.06:
-			sharp = 0.01 + i * 0.01
-	_check("a niche cut from blocks has sharp sides", sharp <= 0.06 and ground.corners.count() > 0, "off by %.0f cm, %d corner pieces" % [sharp * 100, ground.corners.count()])
-	var dent := 0.0
-	for i: int in 40:
-		for j: int in 8:
-			var spot := Vector3(0.3 + i * 0.09, -9.93 + j * 0.11, -24)
-			var wall := _ray(spot, spot + Vector3(0, 0, -4))
-			dent = maxf(dent, INF if wall.is_empty() else absf(wall.position.z + 26.0))
-	_check("the wall under a niche stays flat", dent < 0.06, "off by %.1f cm at most" % (dent * 100))
-	await _snap("niche")
-	rock = _test.rock
-	walker.position.z = -25.0
-	await _steps(10)
-	_button(MOUSE_BUTTON_RIGHT, true)
-	await _steps(60)
-	_button(MOUSE_BUTTON_RIGHT, false)
-	_check("filling uses up rock", _test.rock < rock, "%.0f before, %.0f after" % [rock, _test.rock])
+	var speeds := {}
+	for drill: int in DigRules.DRILLS.size():
+		for spot: Vector3 in [Vector3(30, ground.natural_height(30, 30) - 1.2, 30), Vector3(30, -12, 30), Vector3(30, -30, 30)]:
+			var bite := ground.survey(drill, spot, 0.8)
+			var name := "%s in %s" % [DigRules.DRILLS[drill].name, DigRules.MATERIALS[ground.material_at(spot)].name.to_lower()]
+			speeds[name] = bite.health / DigRules.DRILLS[drill].power
+	print("      seconds for a 1.6 m bite: ", speeds)
+	_check("harder ground takes longer and better drills are faster", speeds["Hand drill in dirt"] < speeds["Hand drill in rock"] and speeds["Hand drill in rock"] < speeds["Hand drill in hard rock"] and speeds["Diamond drill in hard rock"] < speeds["Hand drill in hard rock"] / 8.0)
 
-	_test.job = 0
-	_test.brush = 1.6
-	walker.position = Vector3(1, -9.9, -21.5)
-	walker.look_yaw = PI
-	walker.look_pitch = 0.0
-	await _steps(20)
-	var corners: int = ground.corners.count()
-	walker.speed = 1.6
-	var began := walker.position
-	for i: int in 60 * 8:
+	# A freehand tunnel.
+	_test.drill = 1
+	_test.brush = 1.25
+	var from := walker.position
+	walker.speed = 1.2
+	_button(MOUSE_BUTTON_LEFT, true)
+	for i: int in 60 * 25:
+		walker.look_yaw = sin(i * 0.05) * 0.35
+		walker.look_pitch = sin(i * 0.031) * 0.28
 		if i == 0:
-			_button(MOUSE_BUTTON_LEFT, true)
 			_key(KEY_W, true)
 		await physics_frame
 	_key(KEY_W, false)
 	_button(MOUSE_BUTTON_LEFT, false)
-	_check("smooth digging goes where you look", absf(walker.position.y - began.y) < 0.3 and walker.position.z - began.z > 6.0, "%.1f m forward, %.1f m up or down, corner pieces %d then %d" % [walker.position.z - began.z, walker.position.y - began.y, corners, ground.corners.count()])
-	await _snap("smooth-tunnel")
-
-	# Into the ore 14 m down, with a hall that ends in it.
-	var vein: Vector4 = ground.pockets[1]
-	for i: int in 4:
-		ground.cut(Vector3(-1, -16, -12 - i * 2), Vector3.FORWARD, 4.0, 2.0, 4.0)
-	await _steps(60)
-	walker.position = Vector3(-1, -15.9, -17.5)
-	walker.velocity = Vector3.ZERO
-	walker.look_yaw = 0.25
+	walker.look_yaw = 0.2
 	walker.look_pitch = 0.0
-	_test.job = 2
-	await _steps(30)
+	_check("a freehand tunnel stays level", absf(walker.position.y - from.y) < 0.4 and from.z - walker.position.z > 4.0, "%.1f m forward, %.1f m up or down" % [from.z - walker.position.z, walker.position.y - from.y])
+	await _steps(20)
+	await _snap("freehand-tunnel")
+
+	# Looking at each material.
+	for at: Array in [["dirt", Vector3(40, ground.natural_height(40, -10) - 1.6, -10)], ["hard", Vector3(40, -30, -10)], ["ore", Vector3(0, -14, -18.5)]]:
+		var room: Vector3 = at[1]
+		ground.cut(room + Vector3(0, -1.5, 3), Vector3.FORWARD, 4.0, 6.0, 3.0)
+		await _steps(40)
+		for i: int in 14:
+			ground.chew(room + Vector3(sin(i * 2.4) * 1.6, cos(i * 1.7) * 1.0, -3.2), 1.0)
+		walker.position = Vector3(3, -9.9, -21)
+		await _steps(150)
+		walker.position = room + Vector3(0, -1.4, 0)
+		walker.velocity = Vector3.ZERO
+		walker.look_yaw = 0.0
+		walker.look_pitch = 0.0
+		await _steps(20)
+		await _snap("wall-" + at[0])
 	var had: int = _test.ore
+	_test.drill = 0
 	_button(MOUSE_BUTTON_LEFT, true)
-	await _steps(75)
-	await _snap("ore")
+	await _steps(48)
+	await _snap("drilling-ore")
+	await _steps(150)
 	_button(MOUSE_BUTTON_LEFT, false)
-	_check("cutting a block out of ore pays", _test.ore > had, "%d ore, vein %s" % [_test.ore - had, vein])
+	_check("drilling ore pays ore", _test.ore > had, "%d ore" % (_test.ore - had))
+	_check("filling uses up rock", _fills(), "")
 
 	# Lumps left in the air.
 	var lump := Vector3(-30, -20, 30)
@@ -165,29 +162,12 @@ func _run() -> void:
 		ground.dig(lump + way * 2.1, 1.4)
 	_check("no lumps are left hanging in the air", not ground.is_solid(lump), "")
 
-	# From above.
-	walker.position = Vector3(3, -9.9, -22)
-	await _steps(20)
-	walker.look_yaw = 0.0
-	_test.look_from_above(true)
-	_test._zoom = 34.0
-	_test.tall = 3.0
-	_test.drill = 1
-	await _steps(5)
-	var cam: Camera3D = _test.camera
-	var a := cam.unproject_position(Vector3(5, -10, -22))
-	var b := cam.unproject_position(Vector3(12.5, -10, -28))
-	_button(MOUSE_BUTTON_LEFT, true, a)
-	await _steps(2)
-	_button(MOUSE_BUTTON_LEFT, false, b)
-	var marked: int = _test._marks.size()
-	await _steps(15)
-	await _snap("marked-from-above")
-	var before := Time.get_ticks_msec()
-	while not _test._marks.is_empty() and Time.get_ticks_msec() - before < 20000:
-		await physics_frame
-	await _steps(30)
-	_check("a room marked from above gets dug", marked == 20 and not ground.is_solid(Vector3(11, -8.5, -27)) and ground.is_solid(Vector3(14.6, -8.5, -27)), "%d squares in %.1f s" % [marked, (Time.get_ticks_msec() - before) / 1000.0])
-	await _snap("dug-from-above")
 	print("feel: %s" % ("ALL PASSED" if _failed == 0 else "%d FAILED" % _failed))
 	quit(mini(_failed, 1))
+
+
+func _fills() -> bool:
+	var before: float = _test.rock
+	_test.ground.raise(Vector3(40, -29, -9), 1.0)
+	_test._took(0, Vector3.ZERO, Vector3.ONE)
+	return _test.rock < before

@@ -30,3 +30,11 @@ slice_height={
 "type": "float",
 "value": 1000.0
 }
+crack_at={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 1)
+}
+crack_share={
+"type": "float",
+"value": 0.0
+}

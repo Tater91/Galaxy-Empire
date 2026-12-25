@@ -4,9 +4,7 @@ extends Node3D
 ## Every sound is worked out from math, so there is nothing to license.
 
 const RATE: int = 22050
-const ROCK := Color(0.30, 0.26, 0.34)
-const ORE := Color(1.0, 0.52, 0.12)
-const BURSTS: int = 6
+const BURSTS: int = 10
 
 var _hum: AudioStreamPlayer = AudioStreamPlayer.new()
 var _clips: Dictionary[StringName, AudioStreamWAV] = {}
@@ -20,6 +18,7 @@ var _next_burst: int = 0
 func _init() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_clips = {
+		&"chip": _crunch(0.08, 0.45, 55.0),
 		&"crunch": _crunch(0.26, 0.20, 17.0),
 		&"break": _crunch(0.70, 0.09, 7.0),
 		&"fill": _crunch(0.34, 0.05, 13.0),
@@ -37,31 +36,33 @@ func _init() -> void:
 		_dust.append(_make_dust())
 
 
-## Call every frame. `strain` is 0 for spinning free and 1 for biting into rock.
-func hum(running: bool, strain: float, delta: float) -> void:
+## Call every frame. `strain` is 0 for spinning free and 1 for biting into rock. `struggle` is how
+## hard the ground is for this drill, 0 to 1: the motor bogs down on rock it can barely scratch.
+func hum(running: bool, strain: float, struggle: float, delta: float) -> void:
 	if running and not _hum.playing:
 		_hum.play()
 	_hum.volume_db = move_toward(_hum.volume_db, lerpf(-24.0, -15.0, strain) if running else -60.0, delta * (220.0 if running else 160.0))
-	_hum.pitch_scale = lerpf(_hum.pitch_scale, lerpf(1.25, 0.9, strain), 1.0 - exp(-10.0 * delta))
+	_hum.pitch_scale = lerpf(_hum.pitch_scale, lerpf(1.25, lerpf(1.1, 0.62, struggle), strain), 1.0 - exp(-10.0 * delta))
 	if not running and _hum.volume_db <= -59.0:
 		_hum.stop()
 
 
-func play(clip: StringName, louder: float = -8.0) -> void:
+func play(clip: StringName, louder: float = -8.0, pitch: float = 1.0) -> void:
 	var voice := _voices[_next_voice]
 	_next_voice = (_next_voice + 1) % _voices.size()
 	voice.stream = _clips[clip]
 	voice.volume_db = louder
-	voice.pitch_scale = randf_range(0.9, 1.1)
+	voice.pitch_scale = randf_range(0.9, 1.1) * pitch
 	voice.play()
 
 
 ## Throws rock out of an area, as much as came loose.
-func burst(middle: Vector3, half: Vector3, cubes: float, ore: bool) -> void:
+func burst(middle: Vector3, half: Vector3, cubes: float, color: Color) -> void:
 	var chips := _chips[_next_burst]
 	var dust := _dust[_next_burst]
 	_next_burst = (_next_burst + 1) % BURSTS
-	chips.color = ORE if ore else ROCK
+	chips.color = color.darkened(0.68)
+	chips.scale_amount_max = 1.7
 	chips.amount = clampi(roundi(8 + cubes * 3.0), 8, 60)
 	for each: CPUParticles3D in [chips, dust]:
 		each.global_position = middle
@@ -69,10 +70,25 @@ func burst(middle: Vector3, half: Vector3, cubes: float, ore: bool) -> void:
 		each.restart()
 
 
+## A few chips off the face while a bite is still holding. Soft ground crumbles, hard ground spits
+## small sparks of rock with a sharper tick.
+func chip(spot: Vector3, color: Color, struggle: float) -> void:
+	var chips := _chips[_next_burst]
+	_next_burst = (_next_burst + 1) % BURSTS
+	chips.color = color.darkened(0.68).lerp(Color(1.0, 0.85, 0.55), maxf(struggle - 0.7, 0.0) * 2.0)
+	chips.amount = roundi(lerpf(11.0, 4.0, struggle))
+	chips.scale_amount_max = lerpf(1.2, 0.45, struggle)
+	chips.global_position = spot
+	chips.emission_box_extents = Vector3.ONE * 0.15
+	chips.restart()
+	play(&"chip", -20.0, lerpf(0.7, 1.7, struggle))
+
+
 func _make_chips() -> CPUParticles3D:
 	var chips := _burst(1.1)
-	var chip := BoxMesh.new()
-	chip.size = Vector3(0.16, 0.12, 0.2)
+	var chip := PrismMesh.new()
+	chip.left_to_right = 0.3
+	chip.size = Vector3(0.09, 0.07, 0.11)
 	var look := StandardMaterial3D.new()
 	look.vertex_color_use_as_albedo = true
 	look.roughness = 1.0

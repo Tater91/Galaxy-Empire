@@ -9,7 +9,8 @@ extends Node3D
 const PIECE: int = 16
 const SIDES: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.DOWN, Vector3i.UP, Vector3i.FORWARD, Vector3i.BACK]
 
-## For each piece of the map, the grains with a corner and which sides of them are open.
+## For each piece of the map, the grains with a corner, which sides of them are open, and in the bits
+## above that how far back each open face sits, in 64ths of a grain.
 var corners: Dictionary[Vector3i, Dictionary] = {}
 
 var _grain: float
@@ -37,8 +38,10 @@ func any_near(from: Vector3i, to: Vector3i) -> bool:
 	return false
 
 
-## Looks again at an area that was just changed. `values` is a copy of it starting at `from`.
-func refresh(from: Vector3i, values: VoxelBuffer) -> void:
+## Looks again at an area that was just changed. `values` is a copy of it starting at `from`. The rough
+## walls of a plan can read many things, so those only count where they read what the plan wants.
+func refresh(from: Vector3i, values: VoxelBuffer, plan: DigPlan = null) -> void:
+	var wanted: VoxelBuffer = null if plan == null else plan.values(from, values.get_size())
 	var count := values.get_size()
 	var changed: Dictionary[Vector3i, bool] = {}
 	for z: int in range(1, count.z - 1):
@@ -46,7 +49,7 @@ func refresh(from: Vector3i, values: VoxelBuffer) -> void:
 			for y: int in range(1, count.y - 1):
 				var open := 0
 				if _matches(values.get_voxel_f(x, y, z, VoxelBuffer.CHANNEL_SDF), _just_solid):
-					open = _open_sides(values, x, y, z)
+					open = _open_sides(values, wanted, x, y, z)
 				var at := from + Vector3i(x, y, z)
 				var piece := _piece_of(at)
 				var known: Dictionary = corners.get(piece, {})
@@ -74,15 +77,18 @@ func count() -> int:
 
 
 ## The open sides as bits, or 0 unless they are on two axes or more: a flat wall needs nothing.
-func _open_sides(values: VoxelBuffer, x: int, y: int, z: int) -> int:
+func _open_sides(values: VoxelBuffer, wanted: VoxelBuffer, x: int, y: int, z: int) -> int:
 	var open := 0
 	var axes := 0
 	for axis: int in 3:
 		var found := 0
 		for i: int in 2:
 			var side := SIDES[axis * 2 + i]
-			if _matches(values.get_voxel_f(x + side.x, y + side.y, z + side.z, VoxelBuffer.CHANNEL_SDF), _barely_open):
-				found |= 1 << (axis * 2 + i)
+			var value := values.get_voxel_f(x + side.x, y + side.y, z + side.z, VoxelBuffer.CHANNEL_SDF)
+			var want := -1.0 if wanted == null else wanted.get_voxel_f(x + side.x, y + side.y, z + side.z, VoxelBuffer.CHANNEL_SDF)
+			if _matches(value, _barely_open) or (want > 0.0 and want <= DigGround.EDGE and absf(value - want) < 0.02):
+				var share := DigGround.PAST if value < 0.1 else value / (value - _just_solid[0])
+				found |= 1 << (axis * 2 + i) | roundi(share * 64.0) << (6 + (axis * 2 + i) * 5)
 		open |= found
 		axes += int(found != 0)
 	return open if axes >= 2 else 0
@@ -135,8 +141,8 @@ func _add_box(at: Vector3i, open: int, points: PackedVector3Array, normals: Pack
 		# Reaches a little into the rock so no light gets through the joint, and a whole grain down
 		# from a floor, where the ground may sag.
 		var into := 1.0 if axis == 1 else DigGround.PAST
-		low[axis] = -0.5 if sides == 0 else (DigGround.PAST - 1.0 if sides & 1 else -into)
-		high[axis] = 0.5 if sides == 0 else (1.0 - DigGround.PAST if sides & 2 else into)
+		low[axis] = -0.5 if sides == 0 else (_back(open, axis * 2) - 1.0 if sides & 1 else -into)
+		high[axis] = 0.5 if sides == 0 else (1.0 - _back(open, axis * 2 + 1) if sides & 2 else into)
 	for i: int in 6:
 		if not open & 1 << i:
 			continue
@@ -155,6 +161,10 @@ func _add_box(at: Vector3i, open: int, points: PackedVector3Array, normals: Pack
 		for k: int in ([0, 2, 1, 0, 3, 2] if i % 2 == 1 else [0, 1, 2, 0, 2, 3]):
 			points.append(four[k])
 			normals.append(out)
+
+
+static func _back(open: int, side: int) -> float:
+	return (open >> (6 + side * 5) & 31) / 64.0
 
 
 static func _piece_of(at: Vector3i) -> Vector3i:
