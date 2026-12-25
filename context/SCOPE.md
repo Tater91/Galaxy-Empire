@@ -1,6 +1,6 @@
 # Current scope
 
-**Stage 1 of 8: Camera switch.** Not started.
+**Stage 1 of 8: Camera switch.** Built and passing its automatic checks. Not tested in game by Scott yet.
 
 Done when Scott can walk around a small patch of Verath in first person, press one key to lift the camera overhead, order one drone to move, and drop back into first person.
 

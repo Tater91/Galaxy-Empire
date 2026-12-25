@@ -1,0 +1,43 @@
+class_name Tuning
+extends Resource
+## Every number that changes how the game feels. Edit data/tuning.tres, not the scripts.
+
+@export_group("Walking")
+@export var walk_speed: float = 5.5
+@export var sprint_speed: float = 9.0
+@export var ground_grip: float = 12.0
+@export var air_grip: float = 2.5
+@export var jump_speed: float = 7.0
+@export var gravity: float = 19.0
+@export var first_person_fov: float = 78.0
+
+@export_group("Camera lift")
+## Seconds to go from first person to overhead. The pause menu can override it.
+@export var lift_time: float = 0.9
+@export var overhead_fov: float = 50.0
+@export var overhead_tilt_degrees: float = 58.0
+@export var zoom_start: float = 38.0
+@export var zoom_min: float = 16.0
+@export var zoom_max: float = 80.0
+@export var zoom_step: float = 0.12
+## Overhead sliding speed, as a share of the zoom distance per second.
+@export var pan_speed: float = 0.95
+@export var turn_speed_degrees: float = 100.0
+## How see-through the treetops get from above. 0 is solid, 1 is gone.
+@export var treetop_fade: float = 0.82
+## How close to a unit a click must land, in pixels.
+@export var pick_radius: float = 48.0
+
+@export_group("Drone")
+@export var drone_speed: float = 9.0
+@export var drone_acceleration: float = 14.0
+@export var drone_hover_height: float = 1.9
+@export var drone_radius: float = 0.8
+
+@export_group("Verath")
+@export var world_seed: int = 7
+@export var patch_size: float = 240.0
+@export var tree_count: int = 300
+@export var fern_count: int = 2200
+@export var mushroom_count: int = 240
+@export var rock_count: int = 90
