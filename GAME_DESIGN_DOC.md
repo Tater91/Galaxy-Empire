@@ -1,13 +1,13 @@
 # GALAXY EMPIRE — Master Game Design Document
-> Version 0.2 | Status: Stage 1, Camera switch
+> Version 0.3 | Status: Stage 1, Camera switch
 > Last Updated: December 2026
 
 ---
 
 ## 🎯 Core Concept
 A hybrid FPS/RTS open-world space sandbox combining:
-- **Empyrion** — seamless planet-to-space travel, first-person gameplay, planetary exploration
-- **Avorion** — deep faction economies, procedural galaxy, sector-based space structure
+- **Empyrion** — seamless planet-to-space travel, first-person gameplay, planetary exploration, ships built block by block
+- **Avorion** — deep faction economies, procedural galaxy, sector-based space structure, blocks you can stretch
 - **Bannerlord** — seamless FPS ↔ RTS camera switch during combat
 
 **What sets it apart:** planets and ground battles tied to a living economy. You fight in the mud with a rifle, then lift the camera and run the same battle. (X4: Foundations already covers first person, flying every ship, map command and a simulated economy in space.)
@@ -135,8 +135,8 @@ Each stage of development has to be fun at the shorter loops before the longer o
 ## 🏗️ Building System
 
 ### Two Modes
-1. **Blueprint Structures** — Premade deployable buildings for fast empire expansion. These come first.
-2. **Modular Block Building** — Custom design block by block (ships, bases, factories). Decided after stage 6.
+1. **Premade Buildings** — Ready-made structures you place whole, for fast empire expansion. Used for bases and factories.
+2. **Block Building** — Design your own ships block by block. Arrives in stage 4. Block-built bases and factories are decided after stage 6.
 
 ### Structure Types
 | Category | Examples |
@@ -151,7 +151,22 @@ Each stage of development has to be fun at the shorter loops before the longer o
 
 ## 🚀 Ships & Vehicles
 
-- Ships built from blueprints first; modular building is decided after stage 6
+### Building Your Own
+- You build ships from blocks at a shipyard, in first person or from overhead
+- Blocks snap to one grid, as in Empyrion. Drag a block to stretch it, as in Avorion, and it still counts as one block
+- Working parts are blocks too: cockpit, power, thrusters, cargo, and weapon mounts
+- The ship flies the way it is built. More mass needs more thrust, and more parts need more power
+- The shipyard says in plain words what is missing before a ship can fly
+- Mirror building, copy and undo are included from the start
+
+### Blueprints
+- Save any ship you build as a blueprint, then build it again for the materials it costs
+- The game comes with premade blueprints, made from the same blocks, so nobody has to design a ship to fly one
+- Any premade blueprint can be opened, changed and saved as your own
+- Blueprints are kept separately from saved games, so a design carries over to a new game
+- Factions build their ships from blueprints too (stage 6)
+
+### Flying and Crew
 - Classes: Fighter, Freighter, Capital Ship, Mining Vessel
 - Can be crewed by NPCs and automated
 - Piloted in FPS or commanded in RTS
@@ -199,7 +214,9 @@ Each stage ends in something playable and answers one question. A "no" means fix
 | 1. Camera switch | Walk around, lift to overhead, order one drone | Does the switch feel good? |
 | 2. Outpost | Mining, smelter, building, saving | Is growing a base fun? |
 | 3. Raid | Weapons, drones, turret, Remnant attack | Do the two views work together in a fight? |
-| 4. Liftoff | One ship, one space sector, landing again | Does flying belong in this game? |
+| 4A. Liftoff | Fly one premade block ship to one space sector and land again | Does flying belong in this game? |
+| 4B. Shipyard | Build and change your own ship from blocks | Is building your own ship fun? |
+| 4C. Blueprints | Save designs, build them again, a few premade ships | Do blueprints save you work without killing the fun? |
 | 5. Trade | One station and one automatic supply route | Does the economy give you decisions to make? |
 | 6. Rivals | The Remnant expands by itself, then The Free Colonies | Does the world feel alive without you? |
 | 7. Galaxy | More planets, more systems, hyperjump | Does more space mean more fun? |
@@ -242,6 +259,8 @@ Filled in when each one's stage comes up.
 - **Saving:** stage 2. Game state is kept as plain data from the start so it can be saved
 - **Weapons and damage:** stage 3
 - **Player upgrades:** stages 2 and 3
+- **Block size, block list and ship size limit:** stage 4
+- **Losing single blocks in a fight, and walking around inside a ship while it flies:** decided after stage 4
 - **Sound:** basic effects as needed, full pass in stage 8
 
 ---
