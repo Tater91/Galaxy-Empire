@@ -6,6 +6,7 @@ signal hurt(from: Vector3)
 signal went_down
 signal woke_up
 
+const RADIUS: float = 0.4
 const EYE_HEIGHT: float = 1.65
 const DOWN_EYE_HEIGHT: float = 0.4
 const CHEST_HEIGHT: float = 1.1
@@ -39,7 +40,7 @@ func setup(tuning: Tuning, settings: Settings) -> void:
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.4
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.4
+	capsule.radius = RADIUS
 	capsule.height = 1.8
 	var shape := CollisionShape3D.new()
 	shape.shape = capsule

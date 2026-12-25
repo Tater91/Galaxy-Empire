@@ -308,8 +308,27 @@ func _physics_process(delta: float) -> void:
 	state.tick(delta)
 	for building: Building in buildings.values():
 		if building.state.kind == Blueprint.GATE:
-			var close := building.global_position.distance_to(_player.global_position) < _tuning.gate_opens_within
-			building.move_door(close, _tuning.gate_speed * delta)
+			building.move_door(_should_open(building), _tuning.gate_speed * delta)
+
+
+func _should_open(gate: Building) -> bool:
+	var spot := _player.global_position
+	if gate.state.stays_shut:
+		# Never close on someone standing in it.
+		return gate.is_open() and gate.in_doorway(spot, Player.RADIUS)
+	return gate.global_position.distance_to(spot) < _tuning.gate_opens_within
+
+
+## The nearest gate a look passes through. An open gate's door is down in the ground, and a
+## shut one is low enough to look over, so there is often nothing solid to hit.
+func gate_on(from: Vector3, to: Vector3) -> Building:
+	var nearest: Building = null
+	for building: Building in buildings.values():
+		if building.state.kind != Blueprint.GATE or not building.doorway_on(from, to):
+			continue
+		if nearest == null or from.distance_to(building.global_position) < from.distance_to(nearest.global_position):
+			nearest = building
+	return nearest
 
 
 func _spawn(building: BuildingState) -> void:

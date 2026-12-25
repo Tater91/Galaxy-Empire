@@ -67,6 +67,15 @@ func choose(blueprint: Blueprint) -> void:
 	_pick(null if blueprint == chosen else blueprint)
 
 
+## Moves to another shape of the piece in hand. False if it only comes in one.
+func step_shape(steps: int) -> bool:
+	for blueprint: Blueprint in _outpost.blueprints:
+		if chosen != null and chosen in blueprint.shapes:
+			_pick(blueprint.shapes[posmod(blueprint.shapes.find(chosen) + steps, blueprint.shapes.size())])
+			return true
+	return false
+
+
 func _pick(blueprint: Blueprint) -> void:
 	chosen = blueprint
 	_swing = 0.0
@@ -130,7 +139,9 @@ func place() -> String:
 ## The building under the crosshair or the mouse.
 func building_aimed_at() -> Building:
 	var hit := _cast(VerathPatch.LAYER_GROUND | VerathPatch.LAYER_SOLID, _tuning.build_reach)
-	return hit.get("collider") as Building
+	if hit.get("collider") is Building or hit.is_empty():
+		return hit.get("collider") as Building
+	return _outpost.gate_on(_view.camera.project_ray_origin(_view.aim_point()), hit["position"])
 
 
 func _process(_delta: float) -> void:

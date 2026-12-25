@@ -72,13 +72,13 @@ func show_view(overhead: bool) -> void:
 func show_choice(chosen: Blueprint, state: OutpostState, free: bool) -> void:
 	_building = chosen != null
 	_free = free
+	_shapes.visible = chosen != null and _shape_cards.has(chosen)
 	_update_keys()
 	for blueprint: Blueprint in _cards:
 		var card := _cards[blueprint]
 		var picked := chosen != null and (chosen == blueprint or chosen in blueprint.shapes)
 		card.modulate.a = 1.0 if state.can_afford(blueprint) else 0.45
 		card.add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.35) if picked else INK)
-	_shapes.visible = chosen != null and _shape_cards.has(chosen)
 	for shape: Blueprint in _shape_cards:
 		_shape_cards[shape].modulate.a = 1.0 if state.can_afford(shape) else 0.45
 		_shape_cards[shape].add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.35) if shape == chosen else INK)
@@ -102,6 +102,8 @@ func show_note(text: String, seconds: float = NOTE_TIME) -> void:
 
 func _update_keys() -> void:
 	var building := BUILDING_KEYS % ("back to the grid" if _free else "place freely")
+	if _shapes.visible and _overhead:
+		building += "   |   Ctrl + wheel zoom"
 	_keys.text = building if _building else (OVERHEAD_KEYS if _overhead else FIRST_PERSON_KEYS)
 
 
@@ -191,7 +193,7 @@ func _build_cards(blueprints: Array[Blueprint]) -> void:
 		_cards[blueprint] = _card(row, "%d  %s\n%s" % [_cards.size() + 1, blueprint.title, blueprint.price()])
 		if blueprint.shapes.is_empty():
 			continue
-		_card(_shapes, "%d again for the next" % _cards.size())
+		_card(_shapes, "Mouse wheel")
 		for shape: Blueprint in blueprint.shapes:
 			var title := "Straight" if shape == blueprint else shape.title
 			_shape_cards[shape] = _card(_shapes, title if shape.plates == blueprint.plates else "%s, %s" % [title, shape.price()])

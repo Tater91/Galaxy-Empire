@@ -126,7 +126,8 @@ func room_for_ore(smelter: BuildingState) -> int:
 	return mini(ore, _tuning.smelter_holds - smelter.ore)
 
 
-## Empties a machine into your pack, and tops a smelter up with ore. False if nothing moved.
+## Empties a machine into your pack, tops a smelter up with ore, or flips a gate between
+## opening by itself and staying shut. False if nothing happened.
 func use(building: BuildingState) -> bool:
 	var moved := 0
 	if building.kind == Blueprint.SMELTER:
@@ -143,6 +144,9 @@ func use(building: BuildingState) -> bool:
 		moved += building.ore
 		ore += building.ore
 		building.ore = 0
+	elif building.kind == Blueprint.GATE:
+		building.stays_shut = not building.stays_shut
+		return true
 	return moved > 0
 
 
@@ -254,6 +258,7 @@ func _load_building(entry: Dictionary) -> void:
 	building.turns = posmod(SaveFile.whole(entry, "turns"), 4)
 	if kind == Blueprint.WALL_CORNER and entry.has("straight_turns"):
 		building.straight_turns = posmod(SaveFile.whole(entry, "straight_turns"), 4)
+	building.stays_shut = kind == Blueprint.GATE and entry.get("stays_shut") == true
 	var at := SaveFile.numbers(entry, "at")
 	if at.size() == 2:
 		building.free = true

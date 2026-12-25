@@ -413,6 +413,18 @@ func _building_input(event: InputEvent) -> bool:
 	if click.button_index == MOUSE_BUTTON_RIGHT:
 		builder.put_away()
 		return true
+	return _wheel_shape(click)
+
+
+## The wheel changes the shape of the wall in hand. From above it would zoom, so there Ctrl
+## and the wheel still does, and so does the wheel while it is held in to turn the camera.
+func _wheel_shape(click: InputEventMouseButton) -> bool:
+	if view.turning or (view.overhead and click.ctrl_pressed):
+		return false
+	if click.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		return builder.step_shape(1)
+	if click.button_index == MOUSE_BUTTON_WHEEL_UP:
+		return builder.step_shape(-1)
 	return false
 
 
@@ -428,8 +440,19 @@ func _take_down(building: Building) -> void:
 
 func _use() -> void:
 	var building := hand_drill.looking_at(tuning.use_reach) as Building
-	if building != null and not outpost.state.use(building.state):
+	if building == null:
+		return
+	if building.state.kind == Blueprint.GATE:
+		_set_gate(building)
+	elif not outpost.state.use(building.state):
 		hud.show_note("Nothing to move yet")
+
+
+## Works on foot and from above.
+func _set_gate(gate: Building) -> void:
+	outpost.state.use(gate.state)
+	sounds.play(&"swap", -8.0)
+	hud.show_note("This gate now stays shut" if gate.state.stays_shut else "This gate now opens by itself")
 
 
 ## Words for whatever you are aiming at, or why a piece won't fit.
@@ -438,7 +461,10 @@ func _prompt() -> String:
 		return ""
 	if builder.chosen != null:
 		return builder.problem
-	if view.overhead or player.down:
+	if view.overhead:
+		var pointed := builder.building_aimed_at()
+		return _building_words(pointed.state) if pointed != null and pointed.state.kind == Blueprint.GATE else ""
+	if player.down:
 		return ""
 	var thing := hand_drill.looking_at(tuning.use_reach)
 	if thing is Deposit:
@@ -466,6 +492,8 @@ func _building_words(state: BuildingState) -> String:
 			offers.append("put in %d ore" % outpost.state.room_for_ore(state))
 		var inside := "%d ore, %d plates inside" % [state.ore, state.plates]
 		return inside if offers.is_empty() else "%s\nE: %s" % [inside, ", ".join(offers)]
+	if state.kind == Blueprint.GATE:
+		return "Stays shut\nE: let it open by itself" if state.stays_shut else "Opens by itself\nE: keep it shut"
 	return ""
 
 
@@ -501,6 +529,11 @@ func _outpost_step_done() -> bool:
 func _overhead_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"find_me"):
 		view.find_player()
+		return
+	if event.is_action_pressed(&"use"):
+		var building := builder.building_aimed_at()
+		if building != null and building.state.kind == Blueprint.GATE:
+			_set_gate(building)
 		return
 	if event.is_action_pressed(&"turn_camera"):
 		view.start_turning()

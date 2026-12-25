@@ -175,6 +175,7 @@ func _check_wall_pieces() -> void:
 	_check("3 steps through all five pieces", str(names) == str([Blueprint.WALL, Blueprint.WALL_CORNER, Blueprint.WALL_T, Blueprint.WALL_CROSS, Blueprint.GATE]))
 	await _tap(KEY_3)
 	_check("and back to straight", game.builder.chosen == wall)
+	await _check_wheel(wall)
 	# A closed square of 3 by 3 with a wall in the middle: the case that went wrong.
 	var before := state.buildings.size()
 	for x: int in 3:
@@ -202,6 +203,44 @@ func _check_wall_pieces() -> void:
 	await _check_runs(wall, square)
 	await _check_joining(wall, wall.center_of(square))
 	await _check_gate(square)
+
+
+## With a wall in hand the wheel picks its shape. With Ctrl, or no wall, it zooms as before.
+func _check_wheel(wall: Blueprint) -> void:
+	var before := game.view._zoom_wanted
+	var zoom := before
+	var names_by_wheel: Array[StringName] = []
+	for i: int in 5:
+		await _wheel(MOUSE_BUTTON_WHEEL_DOWN)
+		names_by_wheel.append(game.builder.chosen.kind)
+	_check("the wheel goes through all five shapes and around", str(names_by_wheel) == str([Blueprint.WALL_CORNER, Blueprint.WALL_T, Blueprint.WALL_CROSS, Blueprint.GATE, Blueprint.WALL]))
+	await _wheel(MOUSE_BUTTON_WHEEL_UP)
+	_check("rolling the other way goes back", game.builder.chosen.kind == Blueprint.GATE)
+	await _wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	_check("the camera stays put meanwhile", is_equal_approx(game.view._zoom_wanted, zoom))
+	await _shot("14_wheel_shapes")
+	await _wheel(MOUSE_BUTTON_WHEEL_DOWN, true)
+	_check("Ctrl and the wheel zooms with a wall in hand", game.view._zoom_wanted > zoom and game.builder.chosen == wall)
+	await _wheel(MOUSE_BUTTON_WHEEL_UP, true)
+	await _tap(KEY_4)
+	zoom = game.view._zoom_wanted
+	await _wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	_check("with a lamp in hand the wheel zooms", game.view._zoom_wanted > zoom and game.builder.chosen.kind == Blueprint.LAMP)
+	game.view._zoom_wanted = before
+	await _wait(0.6)
+	await _tap(KEY_3)
+
+
+func _wheel(button: MouseButton, ctrl: bool = false) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = button
+		event.position = root.get_final_transform() * Vector2(800, 450)
+		event.global_position = event.position
+		event.ctrl_pressed = ctrl
+		event.pressed = down
+		Input.parse_input_event(event)
+	await _wait(0.05)
 
 
 ## Clicks plain walls around a square without ever pressing R, like Scott does.
@@ -323,6 +362,41 @@ func _check_gate(square: Vector2i) -> void:
 	await _shot("9_gate_opening")
 	await _wait(0.5)
 	_check("it opens when you walk up", node._opened == 1.0)
+	_check("an open gate says what E does", game.hud._prompt.visible and "keep it shut" in game.hud._prompt.text)
+	await _tap(KEY_E)
+	await _wait(0.6)
+	_check("E makes it stay shut with you right there", state.stays_shut and node._opened == 0.0 and node._shut_lights.visible)
+	await _shot("15_gate_stays_shut")
+	var tool := game.arms.tool
+	await _tap(KEY_3)
+	await _wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	_check("on foot the wheel picks the shape and leaves the guns alone", game.builder.chosen.kind == Blueprint.WALL_CORNER and game.arms.tool == tool)
+	_click(Vector2(800, 450), MOUSE_BUTTON_RIGHT)
+	await _wait(0.05)
+	await _tap(KEY_E)
+	await _wait(0.6)
+	_check("E again lets it open by itself", not state.stays_shut and node._opened == 1.0)
+	game.player.position = node.position + Vector3(0, 0.1, 0)
+	game.player.velocity = Vector3.ZERO
+	state.stays_shut = true
+	await _wait(0.6)
+	_check("it never closes on you", node._opened == 1.0)
+	game.player.position = node.position + Vector3(0, 0.1, 2.2)
+	game.player.velocity = Vector3.ZERO
+	await _wait(0.6)
+	_check("and shuts once you step out", node._opened == 0.0)
+	var again := OutpostState.new(game.tuning, game.outpost.deposits.size())
+	again.load_save(JSON.parse_string(JSON.stringify(game.outpost.state.to_save())))
+	_check("the switch is saved", again.buildings[-1].stays_shut)
+	await _tap(KEY_TAB)
+	await _wait(1.2)
+	game.view._focus = node.global_position
+	await _wait(0.2)
+	await _point(_screen(game.outpost.state.center_of(state)))
+	await _tap(KEY_E)
+	_check("E works on a gate from above too", not state.stays_shut)
+	await _tap(KEY_TAB)
+	await _wait(1.2)
 	await _hold_key(KEY_W, 0.9)
 	_check("you can walk through", game.player.position.z < node.position.z - 0.8)
 	game.player.position = node.position + Vector3(0, 0.1, -5.0)
