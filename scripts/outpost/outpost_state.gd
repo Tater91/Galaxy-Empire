@@ -29,7 +29,7 @@ func blueprint_of(building: BuildingState) -> Blueprint:
 
 
 func center_of(building: BuildingState) -> Vector2:
-	return blueprint_of(building).center_of(building.square)
+	return building.at if building.free else blueprint_of(building).center_of(building.square)
 
 
 func count(kind: StringName) -> int:
@@ -49,22 +49,47 @@ func dig(deposit: int) -> bool:
 
 
 func add(blueprint: Blueprint, square: Vector2i, turns: int) -> BuildingState:
-	ore -= blueprint.ore
-	plates -= blueprint.plates
 	var building := BuildingState.new()
-	building.kind = blueprint.kind
 	building.square = square
 	building.turns = turns
+	return _add(blueprint, building)
+
+
+func add_free(blueprint: Blueprint, at: Vector2, angle: float) -> BuildingState:
+	var building := BuildingState.new()
+	building.free = true
+	building.at = at
+	building.angle = angle
+	building.square = blueprint.square_at(at)
+	return _add(blueprint, building)
+
+
+func _add(blueprint: Blueprint, building: BuildingState) -> BuildingState:
+	ore -= blueprint.ore
+	plates -= blueprint.plates
+	building.kind = blueprint.kind
+	building.health = blueprint.health
 	buildings.append(building)
 	link_drills()
 	return building
 
 
-## Takes a building down. Its full price and whatever was inside come back to you.
+## 1 is as good as new, 0 is gone.
+func soundness(building: BuildingState) -> float:
+	return clampf(building.health / blueprint_of(building).health, 0.0, 1.0)
+
+
+## Takes a building down. Its price and whatever was inside come back to you. A damaged one
+## gives back only its share, or taking down and rebuilding would be a free repair.
 func remove(building: BuildingState) -> void:
 	var blueprint := blueprint_of(building)
-	ore += blueprint.ore + building.ore
-	plates += blueprint.plates + building.plates
+	ore += floori(blueprint.ore * soundness(building)) + building.ore
+	plates += floori(blueprint.plates * soundness(building)) + building.plates
+	lose(building)
+
+
+## Gone, with everything in it.
+func lose(building: BuildingState) -> void:
 	buildings.erase(building)
 	link_drills()
 
@@ -182,7 +207,14 @@ func _load_building(entry: Dictionary) -> void:
 	building.kind = kind
 	building.square = Vector2i(int(square[0]), int(square[1]))
 	building.turns = posmod(SaveFile.whole(entry, "turns"), 4)
+	var at := SaveFile.numbers(entry, "at")
+	if at.size() == 2:
+		building.free = true
+		building.at = Vector2(at[0], at[1])
+		building.angle = SaveFile.number(entry, "angle")
 	building.ore = maxi(0, SaveFile.whole(entry, "ore"))
 	building.plates = maxi(0, SaveFile.whole(entry, "plates"))
 	building.progress = clampf(SaveFile.number(entry, "progress"), 0.0, 1.0)
+	var toughness := _blueprints[kind].health
+	building.health = clampf(SaveFile.number(entry, "health", toughness), 1.0, toughness)
 	buildings.append(building)

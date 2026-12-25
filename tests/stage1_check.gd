@@ -81,7 +81,7 @@ func _run() -> void:
 	await _wait(0.2)
 	_check("the drone keeps going while you drop back in", game.drone.has_order and game.drone.global_position.distance_to(drone_at) > 1.0)
 	await _wait(1.0)
-	_check("back in first person with the camera tasks done", game.view.blend == 0.0 and game.step == Game.Step.DIG)
+	_check("back in first person with the camera tasks done", game.view.blend == 0.0 and game.step == Game.Step.SCAN)
 	await _shot("5_back_in_body")
 	await _wait_for_drone(10.0)
 	_check("the drone arrives", _flat(game.drone.global_position, game.drone.order_spot) < 0.6)

@@ -11,6 +11,14 @@
 [ext_resource type="Script" path="res://scripts/outpost/outpost.gd" id="9"]
 [ext_resource type="Script" path="res://scripts/outpost/builder.gd" id="10"]
 [ext_resource type="Script" path="res://scripts/outpost/hand_drill.gd" id="11"]
+[ext_resource type="Script" path="res://scripts/combat/sounds.gd" id="12"]
+[ext_resource type="Script" path="res://scripts/combat/fight.gd" id="13"]
+[ext_resource type="Script" path="res://scripts/combat/arms.gd" id="14"]
+[ext_resource type="Script" path="res://scripts/ui/fight_hud.gd" id="15"]
+[ext_resource type="Script" path="res://scripts/scan/scanner.gd" id="16"]
+[ext_resource type="Script" path="res://scripts/ui/scan_hud.gd" id="17"]
+[ext_resource type="Script" path="res://scripts/combat/raid.gd" id="18"]
+[ext_resource type="Script" path="res://scripts/ui/test_list.gd" id="19"]
 
 [node name="Game" type="Node3D"]
 script = ExtResource("1")
@@ -40,5 +48,33 @@ script = ExtResource("10")
 [node name="HandDrill" type="Node3D" parent="."]
 script = ExtResource("11")
 
+[node name="Sounds" type="Node3D" parent="."]
+script = ExtResource("12")
+
+[node name="Fight" type="Node3D" parent="."]
+script = ExtResource("13")
+
+[node name="Raid" type="Node3D" parent="."]
+script = ExtResource("18")
+
+[node name="Arms" type="Node3D" parent="."]
+script = ExtResource("14")
+
+[node name="Scanner" type="Node3D" parent="."]
+script = ExtResource("16")
+
 [node name="Hud" type="CanvasLayer" parent="."]
 script = ExtResource("8")
+
+[node name="ScanHud" type="Control" parent="Hud"]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("17")
+
+[node name="TestList" type="PanelContainer" parent="Hud"]
+script = ExtResource("19")
+
+[node name="FightHud" type="Control" parent="Hud"]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("15")

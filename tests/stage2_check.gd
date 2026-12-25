@@ -158,7 +158,7 @@ func _check_overhead() -> void:
 		_click(game.view.camera.unproject_position(target), MOUSE_BUTTON_LEFT)
 		await _wait(0.05)
 	_check("6 walls built from above with the mouse", state.count(Blueprint.WALL) == 6 and state.plates == 48)
-	_check("every task is done", game.step == Game.Step.DONE)
+	_check("every outpost task is done", game.step == Game.Step.GUNS)
 	await _tap(KEY_4)
 	await _point(game.view.camera.unproject_position(game.outpost.spot_for(wall.center_of(corner + Vector2i(1, 2)))))
 	_click(game.view.camera.unproject_position(game.outpost.spot_for(wall.center_of(corner + Vector2i(1, 2)))), MOUSE_BUTTON_LEFT)
@@ -194,7 +194,7 @@ func _check_saving() -> void:
 	paused = false
 	_check("you stand where you left off", game.player.position.distance_to(stood) < 0.3 and absf(game.player.look_yaw - yaw) < 0.01)
 	_check("the drone carries on with its order", game.drone.has_order)
-	_check("the tasks don't start again", game.step == Game.Step.DONE)
+	_check("the tasks don't start again", game.step == Game.Step.GUNS)
 	_check("the drill is still joined to the smelter", game.outpost.state.buildings.any(func(each: BuildingState) -> bool: return each.feeds != null))
 	await _wait(0.3)
 	game.outpost.state.ore = 77

@@ -1,26 +1,38 @@
 # Current scope
 
-**Stage 1 of 8: Camera switch.** Built and passing its automatic checks. Not tested in game by Scott yet.
+**Stage 3 of 8: Raid.** The order from here is the diggable ground, then part 3 (The neighbor), then part 4 (The mind), then part 5 (Backup). Scott plays each one before the next begins.
 
-**Stage 2 of 8: Outpost** is built ahead on its own branch while stage 1 waits. It passes its automatic checks and is not tested in game. It merges after stage 1.
+**The ground swap comes first** because the outpost and its guards both stand on the ground. Scott said yes to it on 2026-12-24, if the dig test feels good to him. Work on part 3 that doesn't touch the ground can start now.
 
-Stage 2 is done when Scott can dig ore, smelt plates, put up a drill and walls in either view, quit, and find it all still there. The question it answers: is growing a base fun?
+Part 3 is done when a small Remnant outpost stands across the map, its guards leave Scott alone until he comes close or shoots, he can destroy it, and the machines that are left may come after him. The turret trigger, countdown and waves are gone from normal play and stay only behind the G test key.
 
-Done when Scott can walk around a small patch of Verath in first person, press one key to lift the camera overhead, order one drone to move, and drop back into first person.
+Part 2, Defense, was played by Scott on 2026-12-24 ("things went smooth") and merged. He wants no waves: the world should feel alive, and factions should act for their own reasons.
 
-The question it answers: does the switch feel good?
+Part 1, Guns, was played by Scott on 2026-12-24 ("fighting was smooth") and merged. The rifle was hard to land on Scouts and the launcher too easy, so part 2 brings them closer together.
+
+**Changes Scott asked for after playing stage 2** (2026-12-24), built on their own branch on top of part 1 and passing their automatic checks. Not tested in game yet:
+- An ore scanner (C). It already accepts buried ore, which doesn't exist yet.
+- Free placing (V) next to the build grid, so pieces can touch and turn any way.
+- The wall preview shows the corner it is about to make.
+- Holding the mouse wheel in turns the overhead camera. Q and E no longer do.
+
+**Done and merged**, both played by Scott on 2026-12-24:
+- Stage 1, Camera switch. Felt smooth. He will watch the switch more closely next time, so its timing stays easy to change.
+- Stage 2, Outpost.
 
 ## First playable goal (stages 1 to 3): Verath Outpost
-Mine ore, smelt plates, build a turret and drones, then hold off one Remnant raid in either view. About 15 minutes of play.
+Mine ore, smelt plates, build a turret and drones, then deal with a Remnant outpost that has its own opinion of you, in either view. About 15 minutes of play.
 
 ## Stages
 1. Camera switch
 2. Outpost: mining, smelter, building, saving
-3. Raid, a shooter first, in three playable parts:
+3. Raid, a shooter first, in five playable parts, with the diggable ground going in between Defense and The neighbor:
    - Guns: rifle, launcher, health, basic gun sounds, a few Scouts to shoot
    - Defense: Breaker, turret, damage and repair, waves 1 and 2
-   - Backup: drone bay, drones that follow or guard, wave 3
-   - Left out: human soldiers, bosses, loot, ammo, armor, upgrades, vehicles, raids that repeat by themselves, attacking a Remnant base
+   - The neighbor: one Remnant outpost with guards, which can be destroyed and may hit back
+   - The mind: its mood, its choices (leave alone, watch, warn, attack, clear you out), the reason on screen, slow rebuilding up to a limit
+   - Backup: drone bay, drones that follow or guard
+   - Left out: human soldiers, bosses, loot, ammo, armor, upgrades, vehicles, a Remnant economy, new Remnant outposts, other factions (stage 6)
 4. Liftoff. First, a small test that shifts the world around the player as they travel, because that is hard to add late. Then three playable parts:
    - 4A: fly one premade block ship to one space sector, use the top-down view there, and land
    - 4B: build and change your own ship from blocks
@@ -29,7 +41,7 @@ Mine ore, smelt plates, build a turret and drones, then hold off one Remnant rai
    - 5A: mine asteroids by hand, then by ordering a ship
    - 5B: one station, one factory, one asteroid mine, and a Remnant raid in space
    - 5C: a small sector map to jump around, and one automatic supply route
-6. Rivals: The Remnant expands by itself, then The Free Colonies
+6. Rivals: The Remnant earns, grows and spreads by itself, then The Free Colonies
 7. Galaxy: more planets and systems, hyperjump, the full sector map
 8. Finish: art, sound, menus, tuning
 
@@ -37,6 +49,6 @@ Mine ore, smelt plates, build a turret and drones, then hold off one Remnant rai
 Space, ships, trading, diplomacy, other planets, block-built ships and blueprints (stage 4), asteroid mining, space stations and the sector map (stage 5), block-built bases and stations (decided after stage 6), finished art. Multiplayer is not planned.
 
 ## Later
-- Sounds for digging, the smelter and building (no sound in the game yet).
+- Sounds for digging, the smelter and building (only the fight has sound so far).
 - Drones that carry ore from drills too far away to feed a smelter.
-- A way to see far-off ore rocks without walking the whole patch.
+- Drones that go and dig ore themselves, can be attacked while doing it, and may need defenders. Scott is not sure he wants the drill to send ore by itself for good; it stays for now. Next step after part 2 is played: a small tryout where the helper drone digs and hauls and Scouts can wreck it. Scott decides from playing it whether it stays.

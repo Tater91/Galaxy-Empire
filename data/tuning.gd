@@ -22,7 +22,8 @@ extends Resource
 @export var zoom_step: float = 0.12
 ## Overhead sliding speed, as a share of the zoom distance per second.
 @export var pan_speed: float = 0.95
-@export var turn_speed_degrees: float = 100.0
+## Overhead turning while the mouse wheel is held in, next to the speed you look around on foot.
+@export var drag_turn: float = 1.2
 ## How see-through the treetops get from above. 0 is solid, 1 is gone.
 @export var treetop_fade: float = 0.82
 ## How close to a unit a click must land, in pixels.
@@ -51,6 +52,15 @@ extends Resource
 @export var deposits_near: int = 3
 @export var deposits_far: int = 13
 
+@export_group("Scanner")
+## How far the pulse reaches, in meters, and how many seconds it takes to get there.
+@export var scan_range: float = 60.0
+@export var scan_time: float = 1.6
+## Seconds before you can scan again.
+@export var scan_wait: float = 4.0
+## Seconds the marks stay on screen when you are on foot.
+@export var scan_marks_last: float = 25.0
+
 @export_group("Machines")
 @export var ore_per_plate: int = 2
 @export var smelt_time: float = 1.5
@@ -66,10 +76,111 @@ extends Resource
 @export var build_reach: float = 14.0
 ## Most the ground may rise or fall under a piece.
 @export var steepest_drop: float = 1.4
+## Degrees per press of R when placing freely. Holding it keeps turning.
+@export var free_turn_degrees: float = 15.0
 @export var smelter_ore: int = 20
 @export var drill_plates: int = 12
 @export var wall_plates: int = 2
 @export var lamp_plates: int = 3
+
+@export_group("You in a fight")
+@export var player_health: float = 100.0
+## Seconds without being hit before you start to heal.
+@export var heal_after: float = 5.0
+@export var heal_per_second: float = 12.0
+## Seconds between going down and waking up at your base.
+@export var wake_after: float = 5.0
+## Seconds after waking up when nothing can hurt you.
+@export var wake_safe_time: float = 2.0
+
+@export_group("Rifle")
+@export var rifle_damage: float = 14.0
+@export var rifle_shots_per_second: float = 8.0
+@export var rifle_range: float = 160.0
+## Heat runs from 0 to 1. At 1 the rifle locks until it is fully cool.
+## How close a shot may pass and still hit, in meters, and extra for each meter of distance.
+@export var rifle_forgive: float = 0.35
+@export var rifle_forgive_far: float = 0.022
+@export var rifle_heat_per_shot: float = 0.055
+@export var rifle_cool_per_second: float = 0.55
+@export var rifle_cool_delay: float = 0.25
+
+@export_group("Launcher")
+@export var launcher_damage: float = 90.0
+## Share of the damage left at the very edge of the blast.
+@export var launcher_edge_share: float = 0.2
+@export var launcher_blast: float = 3.8
+@export var launcher_reload: float = 2.8
+@export var launcher_speed: float = 34.0
+@export var launcher_drop: float = 9.0
+
+@export_group("Scouts")
+@export var scouts_called: int = 4
+@export var scout_health: float = 40.0
+@export var scout_speed: float = 9.5
+## Speed while circling you, slower so you can track them.
+@export var scout_circle_speed: float = 7.0
+@export var scout_acceleration: float = 24.0
+@export var scout_hover: float = 1.3
+## How high a Scout climbs when walls or trees keep it from seeing you.
+@export var scout_climb: float = 4.8
+@export var scout_climb_after: float = 2.0
+## How far from you they circle.
+@export var scout_circle: float = 11.0
+@export var scout_sight: float = 24.0
+@export var scout_start_distance: float = 52.0
+## Seconds of glowing before it fires, so you can react.
+@export var scout_warn_time: float = 0.45
+@export var scout_burst: int = 3
+@export var scout_burst_gap: float = 0.14
+@export var scout_rest_min: float = 1.9
+@export var scout_rest_max: float = 3.1
+@export var scout_bolt_damage: float = 5.0
+@export var scout_building_damage: float = 2.0
+@export var scout_bolt_speed: float = 30.0
+@export var scout_spread_degrees: float = 2.0
+## Most Scouts that may be shooting at the same moment.
+@export var scouts_firing_at_once: int = 2
+
+@export_group("Breakers")
+@export var breaker_health: float = 260.0
+## Share of rifle and turret damage that gets through the armor.
+@export var breaker_armor_lets_in: float = 0.08
+@export var breaker_speed: float = 2.8
+## How fast it turns, in radians per second. You can outrun this to get behind it.
+@export var breaker_turn: float = 0.9
+@export var breaker_reach: float = 1.5
+@export var breaker_slam_every: float = 1.8
+@export var breaker_slam_damage: float = 45.0
+@export var breaker_player_damage: float = 30.0
+
+@export_group("Turrets")
+@export var turret_plates: int = 15
+@export var turret_range: float = 28.0
+@export var turret_shots_per_second: float = 2.5
+@export var turret_damage: float = 7.0
+## Share of its shots that hit.
+@export var turret_hits: float = 0.75
+
+@export_group("Damage and repair")
+@export var smelter_health: float = 320.0
+@export var drill_health: float = 180.0
+@export var wall_health: float = 135.0
+@export var lamp_health: float = 45.0
+@export var turret_health: float = 200.0
+## Health put back each second while you hold the repair key.
+@export var repair_per_second: float = 60.0
+
+@export_group("Raid")
+## Seconds of warning after your first turret goes up.
+@export var raid_warning: float = 180.0
+## Seconds of warning when you call a raid yourself.
+@export var raid_call_time: float = 20.0
+@export var raid_break: float = 45.0
+@export var raid_distance: float = 60.0
+## Raiders in each wave.
+@export var raid_scouts: Array[int] = [6, 8]
+@export var raid_breakers: Array[int] = [0, 1]
 
 @export_group("Saving")
 @export var autosave_every: float = 60.0

@@ -1,0 +1,27 @@
+# What Scott should try in this build. Shown in the game with T.
+# Update it with every build. Lines starting with # are not shown.
+# A line without a dash is a heading. Keep it short enough to fit on one screen.
+
+Get ready
+- 5 builds a turret (15 plates) and starts a 3 minute countdown
+- They land at the red beam. G skips the wait
+
+Wave 1: 6 Scouts
+- Are the rifle and launcher closer to even now?
+- Does the turret help without doing it all for you?
+- On foot, hold H at a smoking building to repair it
+
+Wave 2: 8 Scouts and a Breaker
+- Rifle shots bounce off the Breaker's front
+- Use the launcher, or shoot the glowing core on its back
+- Let it reach a wall. It should smash through
+
+Win or lose
+- Win once. Then press G and let it take your last smelter
+- Build a new smelter and press G to try again
+- Quit mid-raid. You should come back to just before it
+
+Tell Claude
+- Which wave was too easy or too hard?
+- Did you repair and move, or just stand and shoot?
+- Anything slow, stuck or confusing?
