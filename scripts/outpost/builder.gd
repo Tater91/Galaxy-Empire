@@ -32,6 +32,11 @@ var _joined: bool = false
 var _swing: float = 0.0
 var _end: int = 0
 var _facing: float = 0.0
+## How the wall in hand goes on the grid square you aim at. Null for anything else.
+var _plan: WallRun
+## The square where you turned the piece yourself, so it stays the way you put it there.
+var _turned_on := Vector2i(1 << 20, 0)
+var _ghost_kind: StringName
 
 
 func setup(tuning: Tuning, outpost: Outpost, view: ViewSwitch) -> void:
@@ -66,9 +71,6 @@ func _pick(blueprint: Blueprint) -> void:
 	chosen = blueprint
 	_swing = 0.0
 	_end = 0
-	if chosen != null:
-		_ghost.mesh = Building.model_of(chosen.kind)
-	_door_ghost.visible = chosen != null and chosen.kind == Blueprint.GATE
 	_aim()
 	choice_changed.emit(chosen)
 
@@ -86,7 +88,11 @@ func turn() -> void:
 	elif free:
 		angle = wrapf(angle + deg_to_rad(_tuning.free_turn_degrees), 0.0, TAU)
 	else:
+		# Carry on from the way it is shown. A corner filled in for you becomes a plain wall.
+		if _plan != null and _plan.kind == chosen.kind:
+			turns = _plan.turns
 		turns = (turns + 1) % 4
+		_turned_on = _square
 
 
 ## Swaps between the grid and free placing. The piece keeps facing the same way, or as near
@@ -111,6 +117,8 @@ func place() -> String:
 		_outpost.build_free(chosen, _spot, _facing)
 		_swing = 0.0
 		_end = 0
+	elif _plan != null:
+		_outpost.build_plan(_plan, _square)
 	else:
 		_outpost.build(chosen, _square, turns)
 	built.emit()
@@ -130,6 +138,19 @@ func _process(_delta: float) -> void:
 
 
 func _aim() -> void:
+	_plan = null
+	_find_spot()
+	_outpost.preview_plan(_plan if problem.is_empty() else null)
+	if chosen == null:
+		return
+	var kind := _plan.kind if _plan != null else chosen.kind
+	if kind != _ghost_kind:
+		_ghost_kind = kind
+		_ghost.mesh = Building.model_of(kind)
+		_door_ghost.visible = kind == Blueprint.GATE
+
+
+func _find_spot() -> void:
 	_aimed = false
 	_joined = false
 	_ghost.visible = false
@@ -151,10 +172,17 @@ func _aim() -> void:
 		_place_freely(Vector2(spot.x, spot.z), hit.get("collider") as Building)
 		problem = _outpost.problem_with_free(chosen, _spot, _facing)
 	else:
-		_facing = turns * PI * 0.5
 		_square = _outpost.snap(chosen, Vector2(spot.x, spot.z))
 		_spot = chosen.center_of(_square)
-		problem = _outpost.problem_with(chosen, _square, turns)
+		if chosen.is_wall():
+			_plan = _outpost.plan_wall(chosen, _square, turns, _square == _turned_on)
+			_facing = _plan.turns * PI * 0.5
+			problem = _outpost.problem_with(_outpost.state.blueprint_for(_plan.kind), _square, _plan.turns)
+			if problem.is_empty():
+				problem = _outpost.problem_with_plan(_plan)
+		else:
+			_facing = turns * PI * 0.5
+			problem = _outpost.problem_with(chosen, _square, turns)
 	_look.albedo_color = FITS if problem.is_empty() else BLOCKED
 	_ghost.visible = true
 	_ghost.transform = Transform3D(Basis(Vector3.UP, -_facing), _outpost.spot_for(_spot))

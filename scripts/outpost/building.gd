@@ -99,6 +99,12 @@ func _add_label() -> void:
 	add_child(_label)
 
 
+## Only changes how a wall looks, to show what it is about to become.
+func preview(kind: StringName, turns: int) -> void:
+	_model.mesh = model_of(kind)
+	_model.rotation.y = state.facing() - turns * PI * 0.5
+
+
 ## Draws the pipe from a drill to the smelter it feeds. Pass itself for no pipe.
 func show_pipe(to: Building) -> void:
 	if _pipe != null:

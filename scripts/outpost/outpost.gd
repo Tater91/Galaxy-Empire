@@ -24,6 +24,8 @@ var _nature_and_rocks: Array[Vector3] = []
 var _taken: Dictionary[Vector2i, BuildingState] = {}
 var _obstacles: Dictionary[BuildingState, Vector3] = {}
 var _from_above: bool = false
+## Walls shown turning a corner that isn't built yet.
+var _previewed: Dictionary[BuildingState, int] = {}
 
 
 func setup(tuning: Tuning, world: VerathPatch, player: Player) -> void:
@@ -147,9 +149,71 @@ func build(blueprint: Blueprint, square: Vector2i, turns: int) -> void:
 	_refresh_links()
 
 
+## How a wall piece would go on this square, given what stands around it.
+func plan_wall(blueprint: Blueprint, square: Vector2i, turns: int, own_turn: bool) -> WallRun:
+	return WallRun.new(_taken, blueprint.kind, square, turns, own_turn)
+
+
+## The first wall the plan would turn into something in its way, or "" if there is none.
+func problem_with_plan(plan: WallRun) -> String:
+	for wall: BuildingState in plan.bends:
+		var corner := state.blueprint_for(Blueprint.WALL_CORNER)
+		if _push_out(corner, state.center_of(wall), plan.bends[wall] * PI * 0.5, true).length() > TOUCHING:
+			return "The corner would run into something"
+	return ""
+
+
+func build_plan(plan: WallRun, square: Vector2i) -> void:
+	preview_plan(null)
+	for wall: BuildingState in plan.bends:
+		var before := wall.turns
+		_reshape(wall, Blueprint.WALL_CORNER, plan.bends[wall])
+		wall.straight_turns = before
+	build(state.blueprint_for(plan.kind), square, plan.turns)
+
+
+## Shows the walls beside a planned piece the way they will end up. Null puts them back.
+func preview_plan(plan: WallRun) -> void:
+	var wanted: Dictionary[BuildingState, int] = {}
+	if plan != null:
+		wanted = plan.bends
+	if wanted == _previewed:
+		return
+	for wall: BuildingState in _previewed:
+		if buildings.has(wall):
+			buildings[wall].preview(wall.kind, wall.turns)
+	for wall: BuildingState in wanted:
+		buildings[wall].preview(Blueprint.WALL_CORNER, wanted[wall])
+	_previewed = wanted.duplicate()
+
+
+## Swaps a standing wall for another wall piece that costs the same, damage and all.
+func _reshape(wall: BuildingState, kind: StringName, turns: int) -> void:
+	_clear_away(buildings[wall])
+	wall.kind = kind
+	wall.turns = turns
+	_spawn(wall)
+
+
+## Walls that turned a corner to meet this one straighten out again once it is gone.
+func _straighten_around(gone: BuildingState) -> void:
+	if gone.free or not Blueprint.is_wall_kind(gone.kind):
+		return
+	for side: int in WallRun.SIDES.size():
+		var wall: BuildingState = _taken.get(gone.square + WallRun.SIDES[side])
+		if wall == null or wall.straight_turns < 0:
+			continue
+		# Only if the arm toward the gone wall is the one that was added.
+		var toward := Vector2(-WallRun.SIDES[side])
+		if state.blueprint_of(wall).arms_at(wall.facing()).any(func(arm: Vector2) -> bool: return arm.is_equal_approx(toward)) and wall.straight_turns % 2 != side % 2:
+			_reshape(wall, Blueprint.WALL, wall.straight_turns)
+			wall.straight_turns = -1
+
+
 func remove(building: Building) -> void:
 	state.remove(building.state)
 	_clear_away(building)
+	_straighten_around(building.state)
 
 
 ## Damage from raiders. At zero the building is gone, with whatever was in it.
@@ -162,6 +226,7 @@ func hurt(building: Building, amount: float) -> void:
 		return
 	state.lose(building.state)
 	_clear_away(building)
+	_straighten_around(building.state)
 	destroyed.emit(building)
 
 
