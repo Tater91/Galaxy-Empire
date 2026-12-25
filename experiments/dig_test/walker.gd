@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## The same body and speeds as the player in the real game.
 
 const EYE_HEIGHT: float = 1.65
+const LAYER_BLOCK: int = 2
 
 var look_yaw: float = 0.0
 var look_pitch: float = 0.0
@@ -13,7 +14,7 @@ var jump: bool = false
 
 func _init() -> void:
 	collision_layer = 4
-	collision_mask = DigGround.LAYER_GROUND
+	collision_mask = DigGround.LAYER_GROUND | LAYER_BLOCK
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.4
 	var capsule := CapsuleShape3D.new()

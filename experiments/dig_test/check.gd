@@ -1,10 +1,12 @@
 extends SceneTree
 ## Digs, builds up, flattens, walks a tunnel, saves and times it all.
 ## godot --headless --path experiments/dig_test --script res://check.gd -- shape
-## Parts, which can run side by side: shape, speed, mine, save, big
+## Parts, which can run side by side: shape, speed, mine, save, room, big
+## A second word sets the size of a grain of ground in meters. 0.5 if left out.
 
 const SAVE: String = "user://dig_check.sqlite"
 
+var _grain: float = 0.5
 var _failed: int = 0
 var _worst: float = 0.0
 var _last: int = 0
@@ -58,9 +60,15 @@ func _settle(ground: DigGround, at: Vector3, reach: float) -> float:
 	var area := AABB(at - Vector3.ONE * reach, Vector3.ONE * reach * 2.0)
 	while Time.get_ticks_usec() - began < 20_000_000:
 		await physics_frame
-		if ground.is_ready() and ground.terrain.is_area_meshed(area, 0) and not _ray(Vector3(at.x, 60, at.z), Vector3(at.x, -60, at.z)).is_empty():
+		if ground.is_ready() and ground.terrain.is_area_meshed(AABB(area.position / ground.grain, area.size / ground.grain), 0) and not _ray(Vector3(at.x, 60, at.z), Vector3(at.x, -60, at.z)).is_empty():
 			return (Time.get_ticks_usec() - began) / 1_000_000.0
 	return INF
+
+
+func _new_ground() -> DigGround:
+	var ground := DigGround.new()
+	ground.grain = _grain
+	return ground
 
 
 func _seconds(count: float) -> void:
@@ -70,6 +78,8 @@ func _seconds(count: float) -> void:
 func _run() -> void:
 	await process_frame
 	var part := "" if OS.get_cmdline_user_args().is_empty() else OS.get_cmdline_user_args()[0]
+	if OS.get_cmdline_user_args().size() > 1:
+		_grain = OS.get_cmdline_user_args()[1].to_float()
 	if part == "save":
 		for old: String in [SAVE, SAVE + "-journal", SAVE + "-wal", SAVE + "-shm"]:
 			if FileAccess.file_exists(old):
@@ -77,12 +87,12 @@ func _run() -> void:
 	if part == "big":
 		await _check_big()
 	else:
-		var ground := DigGround.new()
+		var ground := _new_ground()
 		root.add_child(ground)
 		ground.build(256.0, 7, SAVE if part == "save" else "")
 		_viewer(Vector3(0, 2, 0), ground)
-		var took := await _settle(ground, Vector3.ZERO, 40.0)
-		_check("ground loads", took < INF, "%.2f s to solid ground 40 m around you" % took)
+		var took := await _settle(ground, Vector3.ZERO, 32.0)
+		_check("ground loads", took < INF, "%.2f s to solid ground 32 m around you" % took)
 		match part:
 			"shape":
 				await _check_hills(ground)
@@ -97,8 +107,10 @@ func _run() -> void:
 				await _check_paths(ground)
 			"save":
 				await _check_save(ground)
+			"room":
+				await _check_room(ground)
 			_:
-				_check("asked for a part to check", false, "shape, speed, mine, save or big")
+				_check("asked for a part to check", false, "shape, speed, mine, save, room or big")
 	print("%s: %s" % [part, "ALL PASSED" if _failed == 0 else "%d FAILED" % _failed])
 	quit(mini(_failed, 1))
 
@@ -147,6 +159,7 @@ func _check_dig_speed(ground: DigGround) -> void:
 		total += ms
 		await physics_frame
 	_watching = false
+	_say("ground pieces", "%d drawn, engine memory %d MB" % [ground.terrain.debug_get_mesh_block_count(), OS.get_static_memory_usage() / 1048576])
 	_say("200 digs in a row, one per physics step", "average %.2f ms, slowest %.2f ms, longest frame %.1f ms (screen steps are 16.7 ms)" % [total / 200.0, slowest, _worst])
 
 
@@ -250,8 +263,8 @@ func _check_building(ground: DigGround) -> void:
 
 ## Bakes a walking map around the tunnel in the background and asks for a path to the bottom.
 func _check_paths(ground: DigGround) -> void:
-	var corner := Vector3i(-24, -20, -32)
-	var box := Vector3i(48, 28, 56)
+	var corner := Vector3i(Vector3(-24, -20, -32) / ground.grain)
+	var box := Vector3i(Vector3(48, 28, 56) / ground.grain)
 	var piece := VoxelBuffer.new()
 	piece.create(box.x, box.y, box.z)
 	var tool := ground.terrain.get_voxel_tool()
@@ -261,7 +274,7 @@ func _check_paths(ground: DigGround) -> void:
 	var mesh_ms := (Time.get_ticks_usec() - began) / 1000.0
 	var source := NavigationMeshSourceGeometryData3D.new()
 	# The mesher leaves a border of one voxel, so its corner sits one in.
-	source.add_faces(shape.get_faces(), Transform3D(Basis.IDENTITY, Vector3(corner) + Vector3.ONE))
+	source.add_faces(shape.get_faces(), Transform3D(Basis.from_scale(Vector3.ONE * ground.grain), (Vector3(corner) + Vector3.ONE) * ground.grain))
 	var walk := NavigationMesh.new()
 	walk.cell_size = 0.25
 	walk.cell_height = 0.25
@@ -292,7 +305,7 @@ func _check_paths(ground: DigGround) -> void:
 	_check("walkers can find a way into the mine", gap < 2.0, "path of %d points ends %.1f m from the goal" % [path.size(), gap])
 	NavigationServer3D.free_rid(region)
 	NavigationServer3D.free_rid(map)
-	_say("walking map for %d x %d m" % [box.x, box.z], "shape %.0f ms, baked in the background in %.0f ms, longest frame %.1f ms" % [mesh_ms, bake_ms, _worst])
+	_say("walking map for %.0f x %.0f m" % [box.x * ground.grain, box.z * ground.grain], "shape %.0f ms, baked in the background in %.0f ms, longest frame %.1f ms" % [mesh_ms, bake_ms, _worst])
 
 
 func _check_save(ground: DigGround) -> void:
@@ -311,7 +324,7 @@ func _check_save(ground: DigGround) -> void:
 	ground.queue_free()
 	await _seconds(1.0)
 	_say("saving", "%.0f ms in the background, file is %.0f KB" % [ms, FileAccess.get_file_as_bytes(SAVE).size() / 1024.0])
-	var again := DigGround.new()
+	var again := _new_ground()
 	root.add_child(again)
 	again.build(256.0, 7, SAVE)
 	_viewer(Vector3(0, 2, 0), again)
@@ -326,12 +339,12 @@ func _check_save(ground: DigGround) -> void:
 ## A full planet piece, 2 km across, moving through it faster than sprinting.
 func _check_big() -> void:
 	var memory := OS.get_static_memory_usage()
-	var ground := DigGround.new()
+	var ground := _new_ground()
 	root.add_child(ground)
 	ground.build(2048.0, 7, "")
 	# Off the line where pieces meet, because a ray straight down a seam can slip between them.
 	var viewer := _viewer(Vector3(0, 10, 7.3), ground)
-	var took := await _settle(ground, Vector3.ZERO, 40.0)
+	var took := await _settle(ground, Vector3.ZERO, 32.0)
 	await _seconds(3.0)
 	_check("a 2 km piece loads", took < INF, "%.2f s to solid ground around you, %d pieces drawn, engine memory +%d MB" % [took, ground.terrain.debug_get_mesh_block_count(), (OS.get_static_memory_usage() - memory) / 1048576])
 	for speed: float in [9.0, 30.0]:
@@ -379,3 +392,105 @@ func _settle_solid(at: Vector3) -> float:
 			return (Time.get_ticks_usec() - began) / 1_000_000.0
 	return INF
 
+
+## A ramp down, a hall, a doorway and a room, cut on the build grid 12 m under the surface.
+func _check_room(ground: DigGround) -> void:
+	var ahead := Vector3(0, 0, -1)
+	var began := Time.get_ticks_usec()
+	var cuts := 0
+	var slowest := 0.0
+	_start_watch()
+	for i: int in 12:
+		ground.cut(Vector3(1, -i, 14 - i * 2), ahead, 2.0, 2.0, 3.0, -1.0)
+		cuts += 1
+		await physics_frame
+	for i: int in 3:
+		ground.cut(Vector3(1, -12, -10 - i * 2), ahead, 2.0, 2.0, 3.0)
+		cuts += 1
+		await physics_frame
+	for i: int in 4:
+		var start := Time.get_ticks_usec()
+		ground.cut(Vector3(0, -12, -16 - i * 2), ahead, 8.0, 2.0, 4.0)
+		slowest = maxf(slowest, (Time.get_ticks_usec() - start) / 1000.0)
+		cuts += 1
+		await physics_frame
+	_watching = false
+	_say("cutting it", "%d cuts, one 8 x 2 x 4 m bite takes up to %.1f ms, longest frame %.1f ms" % [cuts, slowest, _worst])
+	await _seconds(2.0)
+	# The room is x -4 to 4, z -24 to -16, floor -12, roof -8.
+	var floor_off := 0.0
+	var wall_off := 0.0
+	for i: int in 40:
+		var across := lerpf(-3.9, 3.9, i / 39.0) + 0.003
+		for j: int in 40:
+			var deep := lerpf(-23.9, -16.1, j / 39.0) + 0.004
+			floor_off = maxf(floor_off, _off(Vector3(across, -10, deep), Vector3.DOWN, 2.0))
+			floor_off = maxf(floor_off, _off(Vector3(across, -10, deep), Vector3.UP, 2.0))
+		for j: int in 20:
+			var high := lerpf(-11.9, -8.1, j / 19.0) + 0.002
+			wall_off = maxf(wall_off, _off(Vector3(0, high, -20 + across), Vector3.LEFT, 4.0))
+			wall_off = maxf(wall_off, _off(Vector3(0, high, -20 + across), Vector3.RIGHT, 4.0))
+			wall_off = maxf(wall_off, _off(Vector3(across, high, -20), Vector3.FORWARD, 4.0))
+	_check("floor and roof are flat right into the corners", floor_off < 0.06, "off by %.1f cm at most over 3200 spots" % (floor_off * 100))
+	# The ramp drops 1 m every 2 m from z 14, so its floor is known everywhere.
+	var ramp_off := 0.0
+	for i: int in 21:
+		for j: int in 100:
+			var across := lerpf(0.06, 1.94, i / 20.0) + 0.003
+			var deep := lerpf(13.0, -9.0, j / 99.0) + 0.004
+			ramp_off = maxf(ramp_off, _off(Vector3(across, (deep - 14.0) * 0.5 + 1.5, deep), Vector3.DOWN, 1.5))
+	_check("the ramp is smooth right up to the walls", ramp_off < 0.06, "off by %.1f cm at most over 2100 spots" % (ramp_off * 100))
+	_check("walls are straight right into the corners", wall_off < 0.06, "off by %.1f cm at most over 2400 spots" % (wall_off * 100))
+	_check("the game can find the floor from inside", absf(ground.floor_below(Vector3(0.3, -10, -20.3)) + 12.0) < 0.06, "%.3f" % ground.floor_below(Vector3(0.3, -10, -20.3)))
+	# Every build square takes a full 2 m block, 4 m tall, without touching rock.
+	var block := BoxShape3D.new()
+	block.size = Vector3(2, 4, 2)
+	var asked := PhysicsShapeQueryParameters3D.new()
+	asked.shape = block
+	asked.collision_mask = DigGround.LAYER_GROUND
+	var stuck := 0
+	for x: int in 4:
+		for z: int in 4:
+			asked.transform = Transform3D(Basis.IDENTITY, Vector3(x * 2 - 3, -10, z * 2 - 23))
+			stuck += int(not root.world_3d.direct_space_state.intersect_shape(asked, 1).is_empty())
+	_check("a full block fits every build square", stuck == 0, "%d of 16 touch rock" % stuck)
+	# Where the hall meets the room, the outside corner can't be perfectly sharp.
+	var bevel := 0.0
+	for i: int in 200:
+		var from := 2.0 + i * 0.01 + 0.003
+		var hit := _ray(Vector3(from, -10.3, -18), Vector3(from, -10.3, -12))
+		if hit.is_empty() or hit.position.z > -16.0 + 0.06:
+			bevel = from - 2.0
+	_check("doorway corners are close to square", bevel <= ground.grain + 0.02, "cut off by %.0f cm" % (bevel * 100))
+	var walker := Walker.new()
+	ground.add_child(walker)
+	walker.position = Vector3(1, 0.6, 15.5)
+	walker.wish = Vector2(0, -1)
+	for i: int in 60 * 14:
+		await physics_frame
+		if walker.position.z < -22.0:
+			break
+	_check("you can walk down the ramp into the room", walker.position.z < -22.0 and absf(walker.position.y + 12.0) < 0.15, "ended at %s" % walker.position)
+	walker.wish = Vector2(0, 1)
+	for i: int in 60 * 14:
+		await physics_frame
+		if walker.position.z > 15.0:
+			break
+	_check("and back up", walker.position.z > 15.0 and walker.position.y > -0.5, "at height %.1f" % walker.position.y)
+	walker.queue_free()
+	# Wall the hall off again, then see that the room side is flat like it was never cut.
+	ground.cut(Vector3(1, -12, -14), ahead, 2.0, 2.0, 3.0, 0.0, true)
+	await _seconds(1.0)
+	var patch_off := 0.0
+	for i: int in 30:
+		for j: int in 20:
+			patch_off = maxf(patch_off, _off(Vector3(lerpf(-3.9, 3.9, i / 29.0) + 0.003, lerpf(-11.9, -8.1, j / 19.0) + 0.002, -20), Vector3.BACK, 4.0))
+	_check("a wrong cut can be filled back flat", patch_off < 0.06, "off by %.1f cm at most" % (patch_off * 100))
+
+
+## How far the ground is from where it should be, looking one way from inside a room.
+func _off(from: Vector3, way: Vector3, expected: float) -> float:
+	var hit := _ray(from, from + way * (expected + 4.0))
+	if hit.is_empty():
+		hit = _ray(from + Vector3(0.011, 0.007, 0.009), from + Vector3(0.011, 0.007, 0.009) + way * (expected + 4.0))
+	return INF if hit.is_empty() else absf((hit.position - from).dot(way) - expected)
