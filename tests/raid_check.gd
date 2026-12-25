@@ -124,14 +124,17 @@ func _check_repairs() -> void:
 	game.outpost.hurt(building, 90.0)
 	await _face(building.position + Vector3(0, 0.9, 0), 3.0)
 	await _wait(0.1)
-	_check("a damaged piece says how to fix it", game._prompt().contains("Hold H to repair   (34%)"))
+	# Bolts from the wave before can still be in the air, so ask the wall how hurt it is.
+	var hurt_to := "%d%%" % ceili(game.outpost.state.soundness(state) * 100.0)
+	_check("a damaged piece says how to fix it (%s)" % game._prompt(), game._prompt().contains("Hold H to repair: 1 plate   (%s)" % hurt_to) and game.outpost.state.soundness(state) < 0.35)
 	await _shot("4_damaged_wall")
 	await _hold(KEY_H, 0.6)
 	var partly := game.outpost.state.soundness(state)
 	await _wait(0.3)
 	_check("holding H repairs it, letting go stops (%.0f%%)" % (partly * 100.0), partly > 0.4 and partly < 1.0 and game.outpost.state.soundness(state) == partly)
 	await _hold(KEY_H, 1.2)
-	_check("until it is as good as new", game.outpost.state.soundness(state) == 1.0)
+	_check("until it is as good as new, for 1 plate in all", game.outpost.state.soundness(state) == 1.0 and game.outpost.state.plates == 17)
+	_check_repair_prices()
 	game.outpost.hurt(building, 70.0)
 	var before := game.outpost.state.plates
 	game.outpost.remove(building)
@@ -139,6 +142,27 @@ func _check_repairs() -> void:
 	game.outpost.build(wall, square, 0)
 	game.outpost.hurt(game.outpost.buildings[game.outpost.state.buildings[-1]], 1000.0)
 	_check("enough damage destroys it", game.outpost.state.count(Blueprint.WALL) == 0 and game.outpost.problem_with(wall, square).is_empty())
+
+
+func _check_repair_prices() -> void:
+	var state := game.outpost.state
+	var had := Vector2i(state.ore, state.plates)
+	var smelter := state.buildings[0]
+	var full := smelter.health
+	smelter.health = full * 0.01
+	state.ore = 0
+	_check("no ore, no repair", not state.repair(smelter, 50.0) and game._repair_words(smelter) == "Repair needs 10 ore. You have none")
+	state.ore = 4
+	state.plates = 0
+	for i: int in 200:
+		state.repair(smelter, 5.0)
+	_check("4 ore fixes 4 ore's worth, and a smelter never needs plates", state.ore == 0 and is_equal_approx(smelter.health, full * 0.41))
+	state.ore = 50
+	for i: int in 200:
+		state.repair(smelter, 5.0)
+	_check("all of it costs half the price of a new one", smelter.health == full and state.ore == 44)
+	state.ore = had.x
+	state.plates = had.y
 
 
 func _check_second_wave() -> void:
@@ -189,8 +213,12 @@ func _check_second_wave() -> void:
 	await _wait(0.2)
 	_check("the raid is won", game.raid.phase == Raid.Phase.QUIET and game.raid.raids_won == 1)
 	_check("and every task is done", game.step == Game.Step.DONE)
+	game.outpost.build(_piece(Blueprint.TURRET), _open_square(_piece(Blueprint.TURRET), Vector2(20, 6)), 0)
+	game.save_game()
 	await _start()
 	_check("the win was saved", game.raid.raids_won == 1 and game.step == Game.Step.DONE)
+	_check("coming back to a base with a turret doesn't call a raid", game.outpost.state.count(Blueprint.TURRET) > 0 and game.raid.phase == Raid.Phase.QUIET)
+	game.outpost.remove(game.outpost.buildings[game.outpost.state.buildings[-1]])
 
 
 ## Lets a Breaker loose on the base with nobody stopping it.

@@ -20,6 +20,8 @@ func _init(tuning: Tuning, deposit_count: int) -> void:
 	_tuning = tuning
 	for blueprint: Blueprint in Blueprint.catalog(tuning):
 		_blueprints[blueprint.kind] = blueprint
+		for shape: Blueprint in blueprint.shapes:
+			_blueprints[shape.kind] = shape
 	for i: int in deposit_count:
 		deposits.append(tuning.deposit_ore)
 
@@ -28,12 +30,21 @@ func blueprint_of(building: BuildingState) -> Blueprint:
 	return _blueprints[building.kind]
 
 
+func blueprint_for(kind: StringName) -> Blueprint:
+	return _blueprints[kind]
+
+
 func center_of(building: BuildingState) -> Vector2:
 	return building.at if building.free else blueprint_of(building).center_of(building.square)
 
 
 func count(kind: StringName) -> int:
 	return buildings.reduce(func(total: int, building: BuildingState) -> int: return total + int(building.kind == kind), 0)
+
+
+## All wall pieces together, gates included.
+func count_walls() -> int:
+	return buildings.reduce(func(total: int, building: BuildingState) -> int: return total + int(Blueprint.is_wall_kind(building.kind)), 0)
 
 
 func can_afford(blueprint: Blueprint) -> bool:
@@ -79,8 +90,48 @@ func soundness(building: BuildingState) -> float:
 	return clampf(building.health / blueprint_of(building).health, 0.0, 1.0)
 
 
+## Whole ore or plates it still takes to make this as good as new.
+func repair_cost(building: BuildingState) -> int:
+	var missing := blueprint_of(building).health - building.health
+	if missing <= 0.0:
+		return 0
+	return maxi(0, ceili((missing - building.repair_paid) / _health_per_piece(building) - 0.001))
+
+
+## What repairs are paid in: whatever the building was built from. Ore you can always dig by
+## hand, so a smelter can always be fixed.
+func repair_pays_in(building: BuildingState) -> String:
+	return "ore" if blueprint_of(building).ore > 0 else "plates"
+
+
+## Puts health back and pays for it a piece at a time. False if nothing was fixed.
+func repair(building: BuildingState, amount: float) -> bool:
+	var blueprint := blueprint_of(building)
+	var wanted := minf(amount, blueprint.health - building.health)
+	if wanted <= 0.0:
+		return false
+	while building.repair_paid < wanted and (ore if blueprint.ore > 0 else plates) > 0:
+		if blueprint.ore > 0:
+			ore -= 1
+		else:
+			plates -= 1
+		building.repair_paid += _health_per_piece(building)
+	var fixed := minf(wanted, building.repair_paid)
+	building.repair_paid -= fixed
+	building.health += fixed
+	if building.health >= blueprint.health - 0.01:
+		building.health = blueprint.health
+	return fixed > 0.0
+
+
+## How much health one ore or plate puts back.
+func _health_per_piece(building: BuildingState) -> float:
+	var blueprint := blueprint_of(building)
+	return blueprint.health / maxf(0.001, maxi(blueprint.ore, blueprint.plates) * _tuning.repair_price_share)
+
+
 ## Takes a building down. Its price and whatever was inside come back to you. A damaged one
-## gives back only its share, or taking down and rebuilding would be a free repair.
+## gives back only its share, or taking down and rebuilding would be a cheap repair.
 func remove(building: BuildingState) -> void:
 	var blueprint := blueprint_of(building)
 	ore += floori(blueprint.ore * soundness(building)) + building.ore
@@ -115,7 +166,8 @@ func room_for_ore(smelter: BuildingState) -> int:
 	return mini(ore, _tuning.smelter_holds - smelter.ore)
 
 
-## Empties a machine into your pack, and tops a smelter up with ore. False if nothing moved.
+## Empties a machine into your pack, tops a smelter up with ore, or flips a gate between
+## opening by itself and staying shut. False if nothing happened.
 func use(building: BuildingState) -> bool:
 	var moved := 0
 	if building.kind == Blueprint.SMELTER:
@@ -132,6 +184,9 @@ func use(building: BuildingState) -> bool:
 		moved += building.ore
 		ore += building.ore
 		building.ore = 0
+	elif building.kind == Blueprint.GATE:
+		building.stays_shut = not building.stays_shut
+		return true
 	return moved > 0
 
 
@@ -175,6 +230,7 @@ func to_save() -> Dictionary:
 		"plates": plates,
 		"ore_loaded": ore_loaded,
 		"plates_taken": plates_taken,
+		"wall_pieces": true,
 		"deposits": deposits.duplicate(),
 		"buildings": buildings.map(func(building: BuildingState) -> Dictionary: return building.to_save()),
 	}
@@ -195,7 +251,40 @@ func load_save(data: Dictionary) -> void:
 		for entry: Variant in saved as Array:
 			if entry is Dictionary:
 				_load_building(entry as Dictionary)
+	if data.get("wall_pieces") != true:
+		_fix_old_walls()
 	link_drills()
+
+
+## Walls used to take their shape from the walls around them. Gives each one from such a
+## save the piece that looks the same, so an old base comes back unchanged.
+func _fix_old_walls() -> void:
+	const SIDES: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
+	var walls: Dictionary[Vector2i, BuildingState] = {}
+	for building: BuildingState in buildings:
+		if building.kind == Blueprint.WALL and not building.free:
+			walls[building.square] = building
+	for square: Vector2i in walls:
+		var wall := walls[square]
+		var joined: Array[int] = []
+		for i: int in SIDES.size():
+			if walls.has(square + SIDES[i]):
+				joined.append(i)
+		match joined.size():
+			1:
+				wall.turns = joined[0]
+			2:
+				wall.turns = joined[0]
+				if joined[1] - joined[0] != 2:
+					wall.kind = Blueprint.WALL_CORNER
+					# Right and up are neighbors too, going around the other way.
+					if joined == [0, 3]:
+						wall.turns = 3
+			3:
+				wall.kind = Blueprint.WALL_T
+				wall.turns = (6 - joined[0] - joined[1] - joined[2] + 1) % 4
+			4:
+				wall.kind = Blueprint.WALL_CROSS
 
 
 func _load_building(entry: Dictionary) -> void:
@@ -207,6 +296,9 @@ func _load_building(entry: Dictionary) -> void:
 	building.kind = kind
 	building.square = Vector2i(int(square[0]), int(square[1]))
 	building.turns = posmod(SaveFile.whole(entry, "turns"), 4)
+	if kind == Blueprint.WALL_CORNER and entry.has("straight_turns"):
+		building.straight_turns = posmod(SaveFile.whole(entry, "straight_turns"), 4)
+	building.stays_shut = kind == Blueprint.GATE and entry.get("stays_shut") == true
 	var at := SaveFile.numbers(entry, "at")
 	if at.size() == 2:
 		building.free = true
@@ -217,4 +309,5 @@ func _load_building(entry: Dictionary) -> void:
 	building.progress = clampf(SaveFile.number(entry, "progress"), 0.0, 1.0)
 	var toughness := _blueprints[kind].health
 	building.health = clampf(SaveFile.number(entry, "health", toughness), 1.0, toughness)
+	building.repair_paid = clampf(SaveFile.number(entry, "repair_paid"), 0.0, toughness)
 	buildings.append(building)

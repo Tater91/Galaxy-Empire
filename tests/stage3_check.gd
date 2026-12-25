@@ -252,8 +252,10 @@ func _check_launcher() -> void:
 func _check_cover() -> void:
 	var wall := game.outpost.blueprints[2]
 	game.outpost.state.plates = 200
-	for square: Vector2i in [Vector2i(-2, -2), Vector2i(-1, -2), Vector2i(0, -2), Vector2i(1, -2), Vector2i(-2, 1), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1), Vector2i(-2, -1), Vector2i(-2, 0), Vector2i(1, -1), Vector2i(1, 0)]:
-		game.outpost.build(wall, square, 0)
+	for i: int in 4:
+		game.outpost.build(wall, [Vector2i(-1, -2), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-2, -1)][i], i)
+		game.outpost.build(wall, [Vector2i(0, -2), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-2, 0)][i], i)
+		game.outpost.build(wall.shapes[1], [Vector2i(-2, -2), Vector2i(1, -2), Vector2i(1, 1), Vector2i(-2, 1)][i], i)
 	_stand(Vector2(0, 0))
 	await _wait(0.2)
 	game.fight.start(4, 0, game.fight.far_spot())

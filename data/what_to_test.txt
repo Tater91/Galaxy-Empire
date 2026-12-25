@@ -2,26 +2,21 @@
 # Update it with every build. Lines starting with # are not shown.
 # A line without a dash is a heading. Keep it short enough to fit on one screen.
 
-Get ready
-- 5 builds a turret (15 plates) and starts a 3 minute countdown
-- They land at the red beam. G skips the wait
+Drag out walls (key 3, plain wall)
+- Hold left-click and drag. R locks a corner, right-click cancels
+- Start on the last wall of a run: it carries on from there
+- V first, then drag: any angle. Go back to the start to close it
+- Try it on foot and from above
 
-Wave 1: 6 Scouts
-- Are the rifle and launcher closer to even now?
-- Does the turret help without doing it all for you?
-- On foot, hold H at a smoking building to repair it
+Walls one at a time
+- Click plain walls around a square: the corners form
+- Wall in hand: the wheel picks the shape. Ctrl and the wheel zooms
 
-Wave 2: 8 Scouts and a Breaker
-- Rifle shots bounce off the Breaker's front
-- Use the launcher, or shoot the glowing core on its back
-- Let it reach a wall. It should smash through
-
-Win or lose
-- Win once. Then press G and let it take your last smelter
-- Build a new smelter and press G to try again
-- Quit mid-raid. You should come back to just before it
+Gate and repair
+- E on a gate: red lights, it stays shut. E again: opens by itself
+- On foot, hold H at a damaged building. The price shows first
 
 Tell Claude
-- Which wave was too easy or too hard?
-- Did you repair and move, or just stand and shoot?
-- Anything slow, stuck or confusing?
+- Is R a good key for a corner? Did a run stop or turn wrong?
+- Do the wheel, and Ctrl and the wheel to zoom, feel right?
+- Is the repair price fair?

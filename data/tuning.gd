@@ -16,6 +16,11 @@ extends Resource
 @export var lift_time: float = 0.9
 @export var overhead_fov: float = 50.0
 @export var overhead_tilt_degrees: float = 58.0
+## How far you can swoop: low toward the horizon, and up to looking almost straight down.
+@export var tilt_lowest_degrees: float = 14.0
+@export var tilt_highest_degrees: float = 86.0
+## Closest the overhead camera gets to the ground.
+@export var camera_clearance: float = 2.0
 @export var zoom_start: float = 38.0
 @export var zoom_min: float = 16.0
 @export var zoom_max: float = 80.0
@@ -81,6 +86,17 @@ extends Resource
 @export var smelter_ore: int = 20
 @export var drill_plates: int = 12
 @export var wall_plates: int = 2
+@export var gate_plates: int = 4
+## The most walls you can drag out in one go, and how far off you can aim while you do it on foot.
+@export var drag_longest: int = 40
+@export var drag_reach: float = 60.0
+## Placing freely, a stretch this close to a 45 degree line is pulled straight.
+@export var drag_straightens_within: float = 4.0
+## A gate opens when you are this close to it.
+@export var gate_opens_within: float = 2.8
+@export var gate_speed: float = 4.0
+## How close you have to aim to the end of a wall for the next piece to join it.
+@export var wall_end_reach: float = 0.9
 @export var lamp_plates: int = 3
 
 @export_group("You in a fight")
@@ -170,6 +186,8 @@ extends Resource
 @export var turret_health: float = 200.0
 ## Health put back each second while you hold the repair key.
 @export var repair_per_second: float = 60.0
+## What fixing something from nothing costs, as a share of its price. A scratch costs a scratch's worth.
+@export_range(0.0, 1.0) var repair_price_share: float = 0.5
 
 @export_group("Raid")
 ## Seconds of warning after your first turret goes up.

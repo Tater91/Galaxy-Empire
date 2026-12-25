@@ -9,7 +9,6 @@ signal destroyed(building: Building)
 const TOUCHING: float = 0.02
 ## How far the ends of two walls may run into each other, so freely placed corners close up.
 const WALL_JOIN: float = 0.3
-const NOWHERE := Vector2i(1 << 20, 0)
 
 var state: OutpostState
 var blueprints: Array[Blueprint] = []
@@ -25,8 +24,8 @@ var _nature_and_rocks: Array[Vector3] = []
 var _taken: Dictionary[Vector2i, BuildingState] = {}
 var _obstacles: Dictionary[BuildingState, Vector3] = {}
 var _from_above: bool = false
-## Where a grid wall is about to go, while the walls beside it show how they would join.
-var _preview_at: Vector2i = NOWHERE
+## Walls shown turning a corner that isn't built yet.
+var _previewed: Dictionary[BuildingState, int] = {}
 
 
 func setup(tuning: Tuning, world: VerathPatch, player: Player) -> void:
@@ -66,36 +65,36 @@ func dig(deposit: Deposit) -> bool:
 ## Why this can't be built here, in words for the player. Empty when it can.
 func problem_with(blueprint: Blueprint, square: Vector2i, turns: int = 0) -> String:
 	var center := blueprint.center_of(square)
-	var taken := _overlaps(blueprint, square) or _hits_free_piece(blueprint, square, turns)
-	return _problem(blueprint, Footprint.new(center, Vector2.ONE * blueprint.squares * Blueprint.GRID), taken)
+	var taken := _overlaps(blueprint, square) or _push_out(blueprint, center, turns * PI * 0.5, true).length() > TOUCHING
+	return _problem(blueprint, [Footprint.new(center, Vector2.ONE * blueprint.squares * Blueprint.GRID)], taken)
 
 
 ## The same for a piece placed off the grid.
 func problem_with_free(blueprint: Blueprint, at: Vector2, angle: float) -> String:
-	var piece := Footprint.new(at, blueprint.size, angle)
-	return _problem(blueprint, piece, _push_out(blueprint, piece).length() > TOUCHING)
+	return _problem(blueprint, blueprint.boxes(at, angle), _push_out(blueprint, at, angle).length() > TOUCHING)
 
 
-func _problem(blueprint: Blueprint, piece: Footprint, taken: bool) -> String:
-	var center := piece.center
+func _problem(blueprint: Blueprint, boxes: Array[Footprint], taken: bool) -> String:
 	var limit := _world.half_size - 14.0
-	if absf(center.x) > limit or absf(center.y) > limit:
-		return "Too close to the edge"
+	for box: Footprint in boxes:
+		if absf(box.center.x) > limit or absf(box.center.y) > limit:
+			return "Too close to the edge"
 	if taken:
 		return "Something is already built here"
-	var on_deposit := _deposit_touching(piece)
-	if blueprint.kind == Blueprint.DRILL:
-		if on_deposit == null or not _flat(on_deposit).is_equal_approx(center):
-			return "A drill has to go on an ore rock"
-	elif on_deposit != null:
-		return "The ore rock is in the way"
-	for thing: Vector3 in _nature:
-		if piece.distance_to(Vector2(thing.x, thing.y)) < thing.z:
-			return "A tree or the pod is in the way"
-	if piece.distance_to(_flat(_player)) < 0.45:
-		return "You are standing there"
-	if blueprint.kind != Blueprint.DRILL and _drop_under(piece) > _tuning.steepest_drop:
-		return "The ground is too steep"
+	for box: Footprint in boxes:
+		var on_deposit := _deposit_touching(box)
+		if blueprint.kind == Blueprint.DRILL:
+			if on_deposit == null or not _flat(on_deposit).is_equal_approx(box.center):
+				return "A drill has to go on an ore rock"
+		elif on_deposit != null:
+			return "The ore rock is in the way"
+		for thing: Vector3 in _nature:
+			if box.distance_to(Vector2(thing.x, thing.y)) < thing.z:
+				return "A tree or the pod is in the way"
+		if box.distance_to(_flat(_player)) < 0.45:
+			return "You are standing there"
+		if blueprint.kind != Blueprint.DRILL and _drop_under(box) > _tuning.steepest_drop:
+			return "The ground is too steep"
 	if not state.can_afford(blueprint):
 		return "You need %s" % blueprint.price()
 	return ""
@@ -117,13 +116,13 @@ func snug(blueprint: Blueprint, spot: Vector2, angle: float) -> Vector2:
 		for deposit: Deposit in deposits:
 			if _flat(deposit).distance_to(spot) < 3.5:
 				return _flat(deposit)
-	var piece := Footprint.new(spot, blueprint.size, angle)
+	var at := spot
 	for attempt: int in 6:
-		var push := _push_out(blueprint, piece)
+		var push := _push_out(blueprint, at, angle)
 		if push.is_zero_approx():
 			break
-		piece.center += push
-	return piece.center
+		at += push
+	return at
 
 
 func build_free(blueprint: Blueprint, at: Vector2, angle: float) -> void:
@@ -150,9 +149,71 @@ func build(blueprint: Blueprint, square: Vector2i, turns: int) -> void:
 	_refresh_links()
 
 
+## How a wall piece would go on this square, given what stands around it.
+func plan_wall(blueprint: Blueprint, square: Vector2i, turns: int, own_turn: bool) -> WallRun:
+	return WallRun.new(_taken, blueprint.kind, square, turns, own_turn)
+
+
+## The first wall the plan would turn into something in its way, or "" if there is none.
+func problem_with_plan(plan: WallRun) -> String:
+	for wall: BuildingState in plan.bends:
+		var corner := state.blueprint_for(Blueprint.WALL_CORNER)
+		if _push_out(corner, state.center_of(wall), plan.bends[wall] * PI * 0.5, true).length() > TOUCHING:
+			return "The corner would run into something"
+	return ""
+
+
+func build_plan(plan: WallRun, square: Vector2i) -> void:
+	preview_plan(null)
+	for wall: BuildingState in plan.bends:
+		var before := wall.turns
+		_reshape(wall, Blueprint.WALL_CORNER, plan.bends[wall])
+		wall.straight_turns = before
+	build(state.blueprint_for(plan.kind), square, plan.turns)
+
+
+## Shows the walls beside a planned piece the way they will end up. Null puts them back.
+func preview_plan(plan: WallRun) -> void:
+	var wanted: Dictionary[BuildingState, int] = {}
+	if plan != null:
+		wanted = plan.bends
+	if wanted == _previewed:
+		return
+	for wall: BuildingState in _previewed:
+		if buildings.has(wall):
+			buildings[wall].preview(wall.kind, wall.turns)
+	for wall: BuildingState in wanted:
+		buildings[wall].preview(Blueprint.WALL_CORNER, wanted[wall])
+	_previewed = wanted.duplicate()
+
+
+## Swaps a standing wall for another wall piece that costs the same, damage and all.
+func _reshape(wall: BuildingState, kind: StringName, turns: int) -> void:
+	_clear_away(buildings[wall])
+	wall.kind = kind
+	wall.turns = turns
+	_spawn(wall)
+
+
+## Walls that turned a corner to meet this one straighten out again once it is gone.
+func _straighten_around(gone: BuildingState) -> void:
+	if gone.free or not Blueprint.is_wall_kind(gone.kind):
+		return
+	for side: int in WallRun.SIDES.size():
+		var wall: BuildingState = _taken.get(gone.square + WallRun.SIDES[side])
+		if wall == null or wall.straight_turns < 0:
+			continue
+		# Only if the arm toward the gone wall is the one that was added.
+		var toward := Vector2(-WallRun.SIDES[side])
+		if state.blueprint_of(wall).arms_at(wall.facing()).any(func(arm: Vector2) -> bool: return arm.is_equal_approx(toward)) and wall.straight_turns % 2 != side % 2:
+			_reshape(wall, Blueprint.WALL, wall.straight_turns)
+			wall.straight_turns = -1
+
+
 func remove(building: Building) -> void:
 	state.remove(building.state)
 	_clear_away(building)
+	_straighten_around(building.state)
 
 
 ## Damage from raiders. At zero the building is gone, with whatever was in it.
@@ -165,14 +226,14 @@ func hurt(building: Building, amount: float) -> void:
 		return
 	state.lose(building.state)
 	_clear_away(building)
+	_straighten_around(building.state)
 	destroyed.emit(building)
 
 
-## False if there is nothing to fix.
+## False if there is nothing to fix, or nothing to fix it with.
 func repair(building: Building, amount: float) -> bool:
-	if state.soundness(building.state) >= 1.0:
+	if not state.repair(building.state, amount):
 		return false
-	building.state.health = minf(state.blueprint_of(building.state).health, building.state.health + amount)
 	building.show_soundness(state.soundness(building.state))
 	return true
 
@@ -180,7 +241,7 @@ func repair(building: Building, amount: float) -> bool:
 ## How far a spot is from the edge of a building.
 func gap_to(building: BuildingState, spot: Vector2) -> float:
 	var gap := INF
-	for box: Footprint in _footprints_of(building):
+	for box: Footprint in _boxes_of(building):
 		gap = minf(gap, box.distance_to(spot))
 	return gap
 
@@ -237,13 +298,36 @@ func wake_spot() -> Vector3:
 
 func _room_to_stand(center: Vector2) -> bool:
 	for building: BuildingState in buildings:
-		if building.free and _footprints_of(building)[0].distance_to(center) < 0.6:
+		if building.free and _boxes_of(building).any(func(box: Footprint) -> bool: return box.distance_to(center) < 0.6):
 			return false
 	return _world.obstacles.all(func(thing: Vector3) -> bool: return center.distance_to(Vector2(thing.x, thing.y)) > thing.z + 0.6)
 
 
 func _physics_process(delta: float) -> void:
 	state.tick(delta)
+	for building: Building in buildings.values():
+		if building.state.kind == Blueprint.GATE:
+			building.move_door(_should_open(building), _tuning.gate_speed * delta)
+
+
+func _should_open(gate: Building) -> bool:
+	var spot := _player.global_position
+	if gate.state.stays_shut:
+		# Never close on someone standing in it.
+		return gate.is_open() and gate.in_doorway(spot, Player.RADIUS)
+	return gate.global_position.distance_to(spot) < _tuning.gate_opens_within
+
+
+## The nearest gate a look passes through. An open gate's door is down in the ground, and a
+## shut one is low enough to look over, so there is often nothing solid to hit.
+func gate_on(from: Vector3, to: Vector3) -> Building:
+	var nearest: Building = null
+	for building: Building in buildings.values():
+		if building.state.kind != Blueprint.GATE or not building.doorway_on(from, to):
+			continue
+		if nearest == null or from.distance_to(building.global_position) < from.distance_to(nearest.global_position):
+			nearest = building
+	return nearest
 
 
 func _spawn(building: BuildingState) -> void:
@@ -267,104 +351,65 @@ func _spawn(building: BuildingState) -> void:
 	placed.emit(node)
 
 
-## Redraws whatever depends on its neighbors: wall joints and drill pipes.
+## Redraws the drill pipes.
 func _refresh_links() -> void:
-	_preview_at = NOWHERE
 	for building: BuildingState in buildings:
 		if building.kind == Blueprint.DRILL:
 			buildings[building].show_pipe(buildings[building.feeds if building.feeds != null else building])
-		elif building.kind == Blueprint.WALL and not building.free:
-			buildings[building].show_wall(joined_to(building.square))
 
 
-## Bends the walls beside this square the way they will bend once a wall stands on it.
-## Pass NOWHERE to put them back.
-func preview_wall(square: Vector2i) -> void:
-	if square == _preview_at:
-		return
-	var before := _preview_at
-	_preview_at = square
-	for middle: Vector2i in [before, square]:
-		if middle == NOWHERE:
-			continue
-		for side: Vector2i in Building.WALL_SIDES:
-			var beside: BuildingState = _taken.get(middle + side)
-			if beside == null or beside.kind != Blueprint.WALL:
-				continue
-			var joined := joined_to(beside.square)
-			if middle == square:
-				joined = _with(joined, -side)
-			buildings[beside].preview_wall(joined)
+func _boxes_of(building: BuildingState, shorter: float = 0.0) -> Array[Footprint]:
+	return state.blueprint_of(building).boxes(state.center_of(building), building.facing(), shorter)
 
 
-## Adds a side, in the same order a built wall lists them.
-static func _with(joined: Array[Vector2i], extra: Vector2i) -> Array[Vector2i]:
-	return Building.WALL_SIDES.filter(func(side: Vector2i) -> bool: return side == extra or joined.has(side))
-
-
-## Which sides of a grid square have a grid wall next to them.
-func joined_to(square: Vector2i) -> Array[Vector2i]:
-	var joined: Array[Vector2i] = []
-	for side: Vector2i in Building.WALL_SIDES:
-		var beside: BuildingState = _taken.get(square + side)
-		if beside != null and beside.kind == Blueprint.WALL:
-			joined.append(side)
-	return joined
-
-
-## The ground a standing piece really covers. A grid wall has one box for each arm.
-func _footprints_of(building: BuildingState) -> Array[Footprint]:
-	var blueprint := state.blueprint_of(building)
-	var center := state.center_of(building)
-	if building.free:
-		return [Footprint.new(center, blueprint.size, building.angle)]
-	if building.kind == Blueprint.WALL:
-		return _wall_footprints(center, building.turns, joined_to(building.square))
-	return [Footprint.new(center, blueprint.size)]
-
-
-static func _wall_footprints(center: Vector2, turns: int, joined: Array[Vector2i]) -> Array[Footprint]:
-	var result: Array[Footprint] = []
-	for arm: Vector2i in Building.wall_arms(turns, joined):
-		# From the middle post, 0.26 back from the center, to the edge of the square.
-		result.append(Footprint.new(center + Vector2(arm) * 0.37, Vector2(1.26, 0.52), Vector2(arm).angle()))
-	return result
-
-
-## The biggest push needed to get a freely placed piece clear of what is standing.
-func _push_out(blueprint: Blueprint, piece: Footprint) -> Vector2:
+## The biggest push needed to get a piece clear of what is standing.
+func _push_out(blueprint: Blueprint, at: Vector2, angle: float, only_free: bool = false) -> Vector2:
 	var result := Vector2.ZERO
 	for building: BuildingState in buildings:
-		var trial := piece
-		if building.kind == Blueprint.WALL and blueprint.kind == Blueprint.WALL:
-			trial = Footprint.new(piece.center, blueprint.size - Vector2(WALL_JOIN * 2.0, 0), piece.angle)
-		for box: Footprint in _footprints_of(building):
-			var push := trial.push_from(box)
-			if push.length() > result.length():
-				result = push
+		if only_free and not building.free:
+			continue
+		var both_walls := blueprint.is_wall() and Blueprint.is_wall_kind(building.kind)
+		var shorter := WALL_JOIN if both_walls else 0.0
+		for box: Footprint in blueprint.boxes(at, angle, shorter):
+			for other: Footprint in _boxes_of(building, shorter):
+				var push := box.push_from(other)
+				if push.length() > result.length():
+					result = push
 	return result
 
 
-## Whether a grid piece would run into one placed off the grid. Only then does its real
-## shape matter, since grid pieces keep to their own squares.
-func _hits_free_piece(blueprint: Blueprint, square: Vector2i, turns: int) -> bool:
-	var center := blueprint.center_of(square)
-	var mine: Array[Footprint] = [Footprint.new(center, blueprint.size)]
-	if blueprint.kind == Blueprint.WALL:
-		var joined := joined_to(square)
-		mine = _wall_footprints(center, turns, joined)
-		# The walls next to it reach out to meet it, so their new arms need room too.
-		for side: Vector2i in joined:
-			mine.append_array(_wall_footprints(blueprint.center_of(square + side), 0, [-side]).slice(0, 1))
+## The end of a wall, or the side of one, that a new wall piece would join when aiming here.
+## Gives the point where they meet and the way leading out of it. Empty if neither is close.
+func wall_joint(aim: Vector2, against: Building) -> Array[Vector2]:
+	var ends: Array[Array] = []
 	for building: BuildingState in buildings:
-		if not building.free:
+		for arm: Vector2 in state.blueprint_of(building).arms_at(building.facing()):
+			ends.append([state.center_of(building) + arm * Blueprint.GRID * 0.5, arm])
+	var best: Array[Vector2] = []
+	var nearest := _tuning.wall_end_reach
+	for i: int in ends.size():
+		var spot: Vector2 = ends[i][0]
+		var distance := spot.distance_to(aim)
+		if distance >= nearest:
 			continue
-		var other := _footprints_of(building)[0]
-		if building.kind == Blueprint.WALL and blueprint.kind == Blueprint.WALL:
-			other = Footprint.new(other.center, blueprint.size - Vector2(WALL_JOIN * 2.0, 0), other.angle)
-		if mine.any(func(box: Footprint) -> bool: return box.push_from(other).length() > TOUCHING):
-			return true
-	return false
+		var used := false
+		for k: int in ends.size():
+			used = used or (k != i and spot.distance_to(ends[k][0]) < 0.15)
+		if not used:
+			nearest = distance
+			best = [spot, ends[i][1]]
+	if not best.is_empty() or against == null or not Blueprint.is_wall_kind(against.state.kind):
+		return best
+	# Not near an open end, but pointing at a wall: butt up against the side of it.
+	var center := state.center_of(against.state)
+	for arm: Vector2 in state.blueprint_of(against.state).arms_at(against.state.facing()):
+		var along := clampf((aim - center).dot(arm), 0.0, Blueprint.GRID * 0.5)
+		var across := (aim - center).dot(arm.orthogonal())
+		if (aim - center).distance_to(arm * along) > Blueprint.WALL_THICK:
+			continue
+		var out := arm.orthogonal() * (1.0 if across >= 0.0 else -1.0)
+		return [center + arm * along + out * Blueprint.WALL_THICK * 0.5, out]
+	return best
 
 
 func _overlaps(blueprint: Blueprint, square: Vector2i) -> bool:
