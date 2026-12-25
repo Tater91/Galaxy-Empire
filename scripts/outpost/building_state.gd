@@ -18,6 +18,11 @@ var feeds: BuildingState
 var working: bool = false
 
 
+## Which way it faces, on the grid or off it.
+func facing() -> float:
+	return angle if free else turns * PI * 0.5
+
+
 func to_save() -> Dictionary:
 	var result := {
 		"kind": String(kind),

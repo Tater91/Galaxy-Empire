@@ -10,7 +10,7 @@ const INK := Color(0.92, 0.97, 0.94)
 const PANEL := Color(0.05, 0.08, 0.10, 0.72)
 const FIRST_PERSON_KEYS: String = "WASD walk   |   Shift run   |   Space jump   |   Hold left-click dig or shoot   |   Q change tool   |   C scan   |   E use   |   1-4 build   |   X take down   |   G fight   |   Tab lift the camera   |   T test list"
 const OVERHEAD_KEYS: String = "WASD slide   |   Wheel zoom   |   Hold wheel to turn   |   C scan   |   F find yourself   |   Left-click pick   |   Right-click send   |   1-4 build   |   X take down   |   Tab drop back in   |   T test list"
-const BUILDING_KEYS: String = "Left-click put it down   |   R turn it   |   V %s   |   Right-click or the same number to stop   |   Tab switch view"
+const BUILDING_KEYS: String = "Left-click put it down   |   R turn it   |   V %s   |   Right-click to stop   |   Tab switch view"
 const NOTE_TIME: float = 2.5
 
 var _task: Label
@@ -28,6 +28,9 @@ var _free: bool = false
 var _start_over: Button
 var _fight_warning: Label
 var _cards: Dictionary[Blueprint, Label] = {}
+## The row of wall pieces, shown while one of them is picked.
+var _shapes: HBoxContainer
+var _shape_cards: Dictionary[Blueprint, Label] = {}
 
 
 func setup(settings: Settings, blueprints: Array[Blueprint]) -> void:
@@ -72,8 +75,13 @@ func show_choice(chosen: Blueprint, state: OutpostState, free: bool) -> void:
 	_update_keys()
 	for blueprint: Blueprint in _cards:
 		var card := _cards[blueprint]
+		var picked := chosen != null and (chosen == blueprint or chosen in blueprint.shapes)
 		card.modulate.a = 1.0 if state.can_afford(blueprint) else 0.45
-		card.add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.35) if blueprint == chosen else INK)
+		card.add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.35) if picked else INK)
+	_shapes.visible = chosen != null and _shape_cards.has(chosen)
+	for shape: Blueprint in _shape_cards:
+		_shape_cards[shape].modulate.a = 1.0 if state.can_afford(shape) else 0.45
+		_shape_cards[shape].add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.35) if shape == chosen else INK)
 
 
 ## What the thing in front of you does. Empty hides it.
@@ -174,19 +182,35 @@ func _ask_start_over() -> void:
 
 
 func _build_cards(blueprints: Array[Blueprint]) -> void:
+	var row := _card_row(76)
+	_shapes = _card_row(156)
+	for blueprint: Blueprint in blueprints:
+		_cards[blueprint] = _card(row, "%d  %s\n%s" % [_cards.size() + 1, blueprint.title, blueprint.price()])
+		if blueprint.shapes.is_empty():
+			continue
+		_card(_shapes, "%d again for the next" % _cards.size())
+		for shape: Blueprint in blueprint.shapes:
+			var title := "Straight" if shape == blueprint else shape.title
+			_shape_cards[shape] = _card(_shapes, title if shape.plates == blueprint.plates else "%s, %s" % [title, shape.price()])
+
+
+func _card_row(up: float) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 10)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
-	for blueprint: Blueprint in blueprints:
-		var card := _words(18, Control.PRESET_TOP_LEFT, Vector2.ZERO)
-		card.text = "%d  %s\n%s" % [_cards.size() + 1, blueprint.title, blueprint.price()]
-		card.reparent(row, false)
-		_cards[blueprint] = card
 	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	row.position.y -= 76
+	row.position.y -= up
+	return row
+
+
+func _card(row: HBoxContainer, text: String) -> Label:
+	var card := _words(18, Control.PRESET_TOP_LEFT, Vector2.ZERO)
+	card.text = text
+	card.reparent(row, false)
+	return card
 
 
 func _slider(column: Control, text: String, low: float, high: float, value: float, on_change: Callable) -> void:

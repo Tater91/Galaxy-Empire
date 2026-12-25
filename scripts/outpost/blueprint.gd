@@ -7,6 +7,19 @@ const SMELTER: StringName = &"smelter"
 const DRILL: StringName = &"drill"
 const WALL: StringName = &"wall"
 const LAMP: StringName = &"lamp"
+const WALL_CORNER: StringName = &"wall_corner"
+const WALL_T: StringName = &"wall_t"
+const WALL_CROSS: StringName = &"wall_cross"
+const GATE: StringName = &"gate"
+## The sides each wall piece reaches out to, before it is turned. Every arm is half a square.
+const ARMS: Dictionary[StringName, Array] = {
+	WALL: [Vector2i.RIGHT, Vector2i.LEFT],
+	WALL_CORNER: [Vector2i.RIGHT, Vector2i.DOWN],
+	WALL_T: [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT],
+	WALL_CROSS: [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP],
+	GATE: [Vector2i.LEFT, Vector2i.RIGHT],
+}
+const WALL_THICK: float = 0.52
 
 var kind: StringName
 var title: String
@@ -18,6 +31,8 @@ var squares: int
 var size: Vector2
 ## How much room the drone leaves around it. 0 means it flies over the top.
 var drone_radius: float
+## Every piece on the same number key, this one included. Empty if it is the only one.
+var shapes: Array[Blueprint] = []
 
 
 func _init(new_kind: StringName, new_title: String, ore_cost: int, plate_cost: int, side: int, covers: Vector2, radius: float) -> void:
@@ -32,12 +47,54 @@ func _init(new_kind: StringName, new_title: String, ore_cost: int, plate_cost: i
 
 ## Everything that can be built, in the order of the number keys.
 static func catalog(tuning: Tuning) -> Array[Blueprint]:
+	var wall := _wall(WALL, "Wall", tuning.wall_plates)
+	wall.shapes = [
+		wall,
+		_wall(WALL_CORNER, "Corner", tuning.wall_plates),
+		_wall(WALL_T, "T", tuning.wall_plates),
+		_wall(WALL_CROSS, "Cross", tuning.wall_plates),
+		_wall(GATE, "Gate", tuning.gate_plates),
+	]
 	return [
 		Blueprint.new(SMELTER, "Smelter", tuning.smelter_ore, 0, 2, Vector2(3.7, 3.7), 1.7),
 		Blueprint.new(DRILL, "Drill", 0, tuning.drill_plates, 2, Vector2(3.0, 3.0), 1.5),
-		Blueprint.new(WALL, "Wall", 0, tuning.wall_plates, 1, Vector2(2.0, 0.52), 0.0),
+		wall,
 		Blueprint.new(LAMP, "Lamp", 0, tuning.lamp_plates, 1, Vector2(0.7, 0.7), 0.3),
 	]
+
+
+static func _wall(new_kind: StringName, new_title: String, plate_cost: int) -> Blueprint:
+	return Blueprint.new(new_kind, new_title, 0, plate_cost, 1, Vector2(GRID, WALL_THICK), 0.0)
+
+
+static func is_wall_kind(any_kind: StringName) -> bool:
+	return ARMS.has(any_kind)
+
+
+## Any wall piece, gates included.
+func is_wall() -> bool:
+	return is_wall_kind(kind)
+
+
+## Which ways the arms point once the piece is turned. Only wall pieces have any.
+func arms_at(angle: float) -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	for arm: Vector2i in ARMS.get(kind, []):
+		result.append(Vector2(arm).rotated(angle))
+	return result
+
+
+## The ground it really covers. A wall piece has one box for each arm, which can be cut
+## short so that joining walls may run into each other a little.
+func boxes(center: Vector2, angle: float, shorter: float = 0.0) -> Array[Footprint]:
+	if not is_wall():
+		return [Footprint.new(center, size, angle)]
+	var result: Array[Footprint] = []
+	var back := WALL_THICK * 0.5
+	var ahead := GRID * 0.5 - shorter
+	for arm: Vector2 in arms_at(angle):
+		result.append(Footprint.new(center + arm * (ahead - back) * 0.5, Vector2(ahead + back, WALL_THICK), arm.angle()))
+	return result
 
 
 func price() -> String:
