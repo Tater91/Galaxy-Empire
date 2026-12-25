@@ -45,8 +45,8 @@ func setup(tuning: Tuning, world: VerathPatch, player: Player, outpost: Outpost,
 		sounds.play_at(&"crumble", building.position, 5.0))
 
 
-## Brings in raiders together from one spot.
-func start(scouts: int, breakers: int, from: Vector3) -> void:
+## Brings in raiders together from one spot. `at_base` of the Scouts go for your buildings.
+func start(scouts: int, breakers: int, from: Vector3, at_base: int = 0) -> void:
 	active = true
 	came_from = from
 	for i: int in scouts:
@@ -54,6 +54,8 @@ func start(scouts: int, breakers: int, from: Vector3) -> void:
 		var scout := Scout.new()
 		add_child(scout)
 		scout.setup(_tuning, _world, _player, self, i, _world.clear_spot(from + Vector3(beside.x, 0, beside.y), Scout.BODY_RADIUS))
+		if i >= scouts - at_base:
+			scout.go_for_base(_outpost)
 		_add(scout)
 	for i: int in breakers:
 		var breaker := Breaker.new()
@@ -78,13 +80,13 @@ func show_from_above(on: bool) -> void:
 
 
 ## Only a few may fire at once, so being surrounded stays survivable.
-func may_fire() -> bool:
+func may_fire(at_base: bool) -> bool:
 	var busy := 0
 	for raider: Raider in raiders:
 		var scout := raider as Scout
-		if scout != null and scout.mode != Scout.Mode.REST:
+		if scout != null and scout.mode != Scout.Mode.REST and (scout.prey != null) == at_base:
 			busy += 1
-	return busy < _tuning.scouts_firing_at_once
+	return busy < (_tuning.base_scouts_firing_at_once if at_base else _tuning.scouts_firing_at_once)
 
 
 func fire_bolt(scout: Scout, target: Vector3) -> void:

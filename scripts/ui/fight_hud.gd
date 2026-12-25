@@ -4,6 +4,7 @@ extends Control
 
 const HURT_TIME: float = 1.4
 const ARRIVE_TIME: float = 7.0
+const ENDING_TIME: float = 7.0
 const GOOD := Color(0.45, 1.0, 0.75)
 const BAD := Color(1.0, 0.28, 0.20)
 const BACK := Color(0.05, 0.08, 0.10, 0.72)
@@ -20,6 +21,8 @@ var _since_hit: float = INF
 var _hit_result: Raider.Result = Raider.Result.HIT
 var _since_start: float = INF
 var _flash: float = 0.0
+var _since_ending: float = INF
+var _ending_won: bool = false
 
 
 func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, raid: Raid, view: ViewSwitch) -> void:
@@ -36,6 +39,8 @@ func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, raid: Raid,
 		_flash = 1.0)
 	player.woke_up.connect(_hurts.clear)
 	fight.started.connect(func() -> void: _since_start = 0.0)
+	raid.won.connect(_show_ending.bind(true))
+	raid.lost.connect(func(_plates: int) -> void: _show_ending(false))
 	fight.scored.connect(func(result: Raider.Result) -> void:
 		_since_hit = 0.0
 		_hit_result = result)
@@ -46,6 +51,7 @@ func _process(delta: float) -> void:
 		return
 	_since_hit += delta
 	_since_start += delta
+	_since_ending += delta
 	_flash = maxf(0.0, _flash - delta * 2.5)
 	for hurt: Dictionary in _hurts:
 		hurt["age"] += delta
@@ -58,6 +64,7 @@ func _draw() -> void:
 	_draw_edges()
 	_draw_health()
 	_draw_countdown()
+	_draw_ending()
 	if _view.blend <= 0.0 or _view.blend >= 1.0:
 		_draw_breakers()
 	if _player.down:
@@ -77,6 +84,22 @@ func _draw() -> void:
 		_arrow(middle, hurt["from"], Color(BAD, 0.9 * (1.0 - hurt["age"] / HURT_TIME)))
 	_draw_hit_mark(middle)
 	_draw_gun(middle)
+
+
+func _show_ending(won: bool) -> void:
+	_ending_won = won
+	_since_ending = 0.0
+
+
+## Won or lost, too big to miss, in either view.
+func _draw_ending() -> void:
+	if _since_ending > ENDING_TIME:
+		return
+	var y := size.y * 0.36
+	var fade := clampf((ENDING_TIME - _since_ending) / 1.0, 0.0, 1.0)
+	var color := Color(GOOD if _ending_won else BAD, fade)
+	draw_rect(Rect2(0, y - 62, size.x, 84), Color(BACK, BACK.a * fade))
+	draw_string(get_theme_default_font(), Vector2(0, y), "RAID WON" if _ending_won else "RAID LOST", HORIZONTAL_ALIGNMENT_CENTER, size.x, 60, color)
 
 
 ## A bent bar around the crosshair, pointing the way you would have to turn.

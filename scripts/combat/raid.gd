@@ -121,7 +121,9 @@ func _send_wave() -> void:
 	if phase == Phase.COUNTDOWN:
 		about_to_start.emit()
 	phase = Phase.FIGHTING
-	_fight.start(_tuning.raid_scouts[wave], _tuning.raid_breakers[wave], side)
+	var scouts := _tuning.raid_scouts[wave]
+	var at_base := roundi(scouts * _tuning.raid_base_share) if wave > 0 else 0
+	_fight.start(scouts, _tuning.raid_breakers[wave], side, at_base)
 	wave += 1
 	wave_started.emit(wave)
 

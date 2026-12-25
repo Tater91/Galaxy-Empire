@@ -23,6 +23,7 @@ func _run() -> void:
 	await _check_repairs()
 	await _check_second_wave()
 	await _check_breaker_march()
+	await _check_base_hunters()
 	await _check_rifle_aim()
 	print("%d of %d checks passed" % [checks - failures, checks])
 	quit(1 if failures > 0 else 0)
@@ -247,6 +248,7 @@ func _check_breaker_march() -> void:
 	_check("a Breaker nobody stops breaks through walls", at_wall > 0.0)
 	_check("and takes the smelter", state.count(Blueprint.SMELTER) == 0 and waited < 150.0)
 	_check("which loses the raid and your plates", game.raid.phase == Raid.Phase.QUIET and state.plates == 0 and not game.fight.active)
+	_check("RAID LOST is on the screen", game.fight_hud._since_ending < FightHud.ENDING_TIME and not game.fight_hud._ending_won)
 	_check("what still stands is yours", state.count(Blueprint.TURRET) == 1)
 	await _shot("8_lost")
 	await _wait(Raider.LEAVE_TIME + 0.5)
@@ -259,6 +261,37 @@ func _check_breaker_march() -> void:
 	await _tap(KEY_G)
 	await _wait(0.1)
 	_check("then you can try again", game.raid.phase == Raid.Phase.COUNTDOWN and game.raid.wave == 0)
+
+
+## Some Scouts leave you alone and shoot turrets and drills.
+func _check_base_hunters() -> void:
+	game.raid.phase = Raid.Phase.QUIET
+	var state := game.outpost.state
+	var turret: BuildingState = state.buildings.filter(func(each: BuildingState) -> bool: return each.kind == Blueprint.TURRET)[0]
+	var building := game.outpost.buildings[turret]
+	# Shut the gun off, so this only measures what the Scouts do.
+	building.gun.set_physics_process(false)
+	building.gun.set_process(false)
+	_stand(_flat(building) + Vector2(45, 0) * (-1.0 if building.position.x > 0.0 else 1.0))
+	game.player.health = game.tuning.player_health
+	game.fight.start(3, 0, _off(building, 25.0), 3)
+	await _wait(0.1)
+	_check("base Scouts pick the turret", game.fight.raiders.all(func(each: Raider) -> bool: return (each as Scout).prey == building))
+	var before := game.outpost.state.soundness(turret)
+	Engine.time_scale = 3.0
+	await _wait(12.0)
+	Engine.time_scale = 1.0
+	var after := game.outpost.state.soundness(turret)
+	print("      3 base Scouts took a turret from %.0f%% to %.0f%% in 12 s" % [before * 100.0, after * 100.0])
+	_check("and wear it down without shooting you", after < before and game.player.health == game.tuning.player_health)
+	game.outpost.hurt(building, 10000.0)
+	await _wait(0.4)
+	_check("with nothing left to shoot they turn on you", game.fight.raiders.all(func(each: Raider) -> bool: return (each as Scout).prey == null))
+	_wreck_all()
+
+
+func _off(building: Building, far: float) -> Vector3:
+	return game.world.clear_spot(game.world.keep_inside(building.position + Vector3(0, 0, far), 20.0), 1.0)
 
 
 ## How forgiving the rifle is, with aim that is a little off.

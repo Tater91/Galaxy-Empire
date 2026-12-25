@@ -266,7 +266,7 @@ func _on_raid_won() -> void:
 
 func _on_raid_lost(plates_taken: int) -> void:
 	sounds.play(&"horn", -3.0)
-	hud.show_note("Your last smelter fell. The Remnant took %d plates and left.\nEverything still standing is yours" % plates_taken, 9.0)
+	hud.show_note("That was your last smelter. The Remnant took your %d plates and left.\nEverything still standing is yours. Build a smelter and press G to try again" % plates_taken, 9.0)
 	_show_task()
 	save_game()
 

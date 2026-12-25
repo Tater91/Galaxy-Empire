@@ -192,6 +192,10 @@ extends Resource
 ## Raiders in each wave.
 @export var raid_scouts: Array[int] = [6, 8]
 @export var raid_breakers: Array[int] = [0, 1]
+## Share of the Scouts that shoot your turrets and drills instead of you, after the first group. 0 turns it off.
+@export var raid_base_share: float = 0.35
+## How many Scouts may shoot at the base at once. They don't count against the ones shooting at you.
+@export var base_scouts_firing_at_once: int = 2
 
 @export_group("Saving")
 @export var autosave_every: float = 60.0
