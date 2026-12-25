@@ -30,6 +30,10 @@ func blueprint_of(building: BuildingState) -> Blueprint:
 	return _blueprints[building.kind]
 
 
+func blueprint_for(kind: StringName) -> Blueprint:
+	return _blueprints[kind]
+
+
 func center_of(building: BuildingState) -> Vector2:
 	return building.at if building.free else blueprint_of(building).center_of(building.square)
 
@@ -248,6 +252,8 @@ func _load_building(entry: Dictionary) -> void:
 	building.kind = kind
 	building.square = Vector2i(int(square[0]), int(square[1]))
 	building.turns = posmod(SaveFile.whole(entry, "turns"), 4)
+	if kind == Blueprint.WALL_CORNER and entry.has("straight_turns"):
+		building.straight_turns = posmod(SaveFile.whole(entry, "straight_turns"), 4)
 	var at := SaveFile.numbers(entry, "at")
 	if at.size() == 2:
 		building.free = true

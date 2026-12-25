@@ -5,6 +5,8 @@ extends RefCounted
 var kind: StringName
 var square: Vector2i
 var turns: int = 0
+## For a straight wall that turned the corner by itself: how it was turned before. -1 if not.
+var straight_turns: int = -1
 ## Placed off the grid. Then `at` and `angle` say where it stands, not the square and turns.
 var free: bool = false
 var at: Vector2
@@ -34,6 +36,8 @@ func to_save() -> Dictionary:
 		"progress": progress,
 		"health": health,
 	}
+	if straight_turns >= 0:
+		result["straight_turns"] = straight_turns
 	if free:
 		result["at"] = [at.x, at.y]
 		result["angle"] = angle

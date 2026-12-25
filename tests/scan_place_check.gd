@@ -199,8 +199,70 @@ func _check_wall_pieces() -> void:
 	for i: int in 9:
 		game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
 	_check("taking them down gives every plate back", state.plates == 200 and state.buildings.size() == before)
+	await _check_runs(wall, square)
 	await _check_joining(wall, wall.center_of(square))
 	await _check_gate(square)
+
+
+## Clicks plain walls around a square without ever pressing R, like Scott does.
+func _check_runs(wall: Blueprint, square: Vector2i) -> void:
+	var state := game.outpost.state
+	var before := state.buildings.size()
+	if game.builder.free:
+		await _tap(KEY_V)
+	game.builder.turns = 0
+	await _tap(KEY_3)
+	var ring: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, 2), Vector2i(1, 2), Vector2i(0, 2), Vector2i(0, 1)]
+	for i: int in ring.size():
+		var spot := _screen(wall.center_of(square + ring[i]))
+		await _point(spot)
+		await _wait(0.05)
+		if i == 3:
+			var last := game.outpost.buildings[state.buildings[-1]]
+			_check("the end of the run is shown turning the corner before you click", last.state.kind == Blueprint.WALL and last._model.mesh.get_aabb().size.z > 1.2)
+			await _shot("12_run_turning")
+		_click(spot, MOUSE_BUTTON_LEFT)
+		await _wait(0.05)
+	var kinds := {}
+	for i: int in 8:
+		kinds[state.buildings[before + i].square - square] = state.buildings[before + i].kind
+	var joined := true
+	for i: int in 8:
+		var each := state.buildings[before + i]
+		for arm: Vector2 in state.blueprint_of(each).arms_at(each.facing()):
+			joined = joined and (each.square - square + Vector2i(arm.round())) in ring
+	print("      ", kinds)
+	_check("eight plain walls make a closed square with its corners", state.buildings.size() == before + 8 and kinds[Vector2i(2, 0)] == Blueprint.WALL_CORNER and kinds[Vector2i(2, 2)] == Blueprint.WALL_CORNER and kinds[Vector2i(0, 2)] == Blueprint.WALL_CORNER)
+	_check("every arm of it meets another wall", joined and kinds[Vector2i(0, 0)] == Blueprint.WALL_CORNER)
+	var was := JSON.stringify(state.to_save()["buildings"].map(_place_of))
+	var spot := _screen(wall.center_of(square + Vector2i(1, 1)))
+	await _point(spot)
+	_click(spot, MOUSE_BUTTON_LEFT)
+	await _wait(0.1)
+	_check("a wall inside it is plain and changes nothing around it", state.buildings[-1].kind == Blueprint.WALL and JSON.stringify(state.to_save()["buildings"].slice(0, -1).map(_place_of)) == was)
+	await _shot("13_square_from_plain_walls")
+	_click(Vector2(800, 450), MOUSE_BUTTON_RIGHT)
+	await _wait(0.05)
+	while state.buildings.size() > before + 4:
+		game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
+	_check("the corner is still there", state.buildings[before + 2].kind == Blueprint.WALL_CORNER)
+	game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
+	_check("taking away the wall it turned for straightens it again", state.buildings[before + 2].kind == Blueprint.WALL)
+	await _tap(KEY_3)
+	spot = _screen(wall.center_of(square + Vector2i(2, 1)))
+	await _point(spot)
+	await _tap(KEY_R)
+	await _wait(0.05)
+	_click(spot, MOUSE_BUTTON_LEFT)
+	await _wait(0.05)
+	_check("R overrides it: the run stays straight", state.buildings[-1].kind == Blueprint.WALL and state.buildings[before + 2].kind == Blueprint.WALL)
+	game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
+	_click(Vector2(800, 450), MOUSE_BUTTON_RIGHT)
+	await _wait(0.05)
+	game.outpost.build(_shape(Blueprint.WALL_T), square + Vector2i(3, 0), 1)
+	_check("a T you picked is never changed", game.outpost.plan_wall(wall, square + Vector2i(3, 1), 0, false).bends.is_empty())
+	while state.buildings.size() > before:
+		game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
 
 
 ## Placed freely, a piece joins only the end or side it is aimed at.
