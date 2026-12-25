@@ -90,8 +90,48 @@ func soundness(building: BuildingState) -> float:
 	return clampf(building.health / blueprint_of(building).health, 0.0, 1.0)
 
 
+## Whole ore or plates it still takes to make this as good as new.
+func repair_cost(building: BuildingState) -> int:
+	var missing := blueprint_of(building).health - building.health
+	if missing <= 0.0:
+		return 0
+	return maxi(0, ceili((missing - building.repair_paid) / _health_per_piece(building) - 0.001))
+
+
+## What repairs are paid in: whatever the building was built from. Ore you can always dig by
+## hand, so a smelter can always be fixed.
+func repair_pays_in(building: BuildingState) -> String:
+	return "ore" if blueprint_of(building).ore > 0 else "plates"
+
+
+## Puts health back and pays for it a piece at a time. False if nothing was fixed.
+func repair(building: BuildingState, amount: float) -> bool:
+	var blueprint := blueprint_of(building)
+	var wanted := minf(amount, blueprint.health - building.health)
+	if wanted <= 0.0:
+		return false
+	while building.repair_paid < wanted and (ore if blueprint.ore > 0 else plates) > 0:
+		if blueprint.ore > 0:
+			ore -= 1
+		else:
+			plates -= 1
+		building.repair_paid += _health_per_piece(building)
+	var fixed := minf(wanted, building.repair_paid)
+	building.repair_paid -= fixed
+	building.health += fixed
+	if building.health >= blueprint.health - 0.01:
+		building.health = blueprint.health
+	return fixed > 0.0
+
+
+## How much health one ore or plate puts back.
+func _health_per_piece(building: BuildingState) -> float:
+	var blueprint := blueprint_of(building)
+	return blueprint.health / maxf(0.001, maxi(blueprint.ore, blueprint.plates) * _tuning.repair_price_share)
+
+
 ## Takes a building down. Its price and whatever was inside come back to you. A damaged one
-## gives back only its share, or taking down and rebuilding would be a free repair.
+## gives back only its share, or taking down and rebuilding would be a cheap repair.
 func remove(building: BuildingState) -> void:
 	var blueprint := blueprint_of(building)
 	ore += floori(blueprint.ore * soundness(building)) + building.ore
@@ -264,4 +304,5 @@ func _load_building(entry: Dictionary) -> void:
 	building.progress = clampf(SaveFile.number(entry, "progress"), 0.0, 1.0)
 	var toughness := _blueprints[kind].health
 	building.health = clampf(SaveFile.number(entry, "health", toughness), 1.0, toughness)
+	building.repair_paid = clampf(SaveFile.number(entry, "repair_paid"), 0.0, toughness)
 	buildings.append(building)

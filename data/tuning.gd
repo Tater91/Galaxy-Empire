@@ -181,6 +181,8 @@ extends Resource
 @export var turret_health: float = 200.0
 ## Health put back each second while you hold the repair key.
 @export var repair_per_second: float = 60.0
+## What fixing something from nothing costs, as a share of its price. A scratch costs a scratch's worth.
+@export_range(0.0, 1.0) var repair_price_share: float = 0.5
 
 @export_group("Remnant outpost")
 @export var post_scouts: int = 5

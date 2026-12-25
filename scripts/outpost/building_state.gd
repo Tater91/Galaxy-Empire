@@ -15,6 +15,8 @@ var ore: int = 0
 var plates: int = 0
 var progress: float = 0.0
 var health: float = 0.0
+## Health already paid for but not put back yet, so small repairs add up to a fair price.
+var repair_paid: float = 0.0
 
 ## Worked out from where things stand, so not saved.
 var feeds: BuildingState
@@ -35,6 +37,7 @@ func to_save() -> Dictionary:
 		"plates": plates,
 		"progress": progress,
 		"health": health,
+		"repair_paid": repair_paid,
 	}
 	if straight_turns >= 0:
 		result["straight_turns"] = straight_turns

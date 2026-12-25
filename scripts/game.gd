@@ -281,7 +281,7 @@ func _on_wave_started(number: int) -> void:
 
 func _on_wave_cleared(number: int) -> void:
 	sounds.play(&"clear", -6.0)
-	hud.show_note("Wave %d is done. Hold H at a damaged building to repair it.\nThe next wave lands at the new red beam" % number, 7.0)
+	hud.show_note("Wave %d is done. Hold H at a damaged building to repair it, for ore or plates.\nThe next wave lands at the new red beam" % number, 7.0)
 
 
 func _on_raid_won() -> void:
@@ -482,8 +482,19 @@ func _prompt() -> String:
 	var words := _building_words((thing as Building).state)
 	var sound := outpost.state.soundness((thing as Building).state)
 	if sound < 1.0:
-		words = ("%s\nHold H to repair   (%d%%)" % [words, ceili(sound * 100.0)]).strip_edges()
+		words = ("%s\n%s   (%d%%)" % [words, _repair_words((thing as Building).state), ceili(sound * 100.0)]).strip_edges()
 	return words
+
+
+## The price is shown before you hold the key.
+func _repair_words(state: BuildingState) -> String:
+	var cost := outpost.state.repair_cost(state)
+	var what := outpost.state.repair_pays_in(state)
+	var have := outpost.state.ore if what == "ore" else outpost.state.plates
+	var price := "%d %s" % [cost, "plate" if cost == 1 and what == "plates" else what]
+	if cost > 0 and have == 0:
+		return "Repair needs %s. You have none" % price
+	return "Hold H to repair" if cost == 0 else "Hold H to repair: %s" % price
 
 
 func _building_words(state: BuildingState) -> String:
