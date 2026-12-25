@@ -7,16 +7,14 @@ Walls
 - Put a wall inside the square. Nothing around it should change
 - Press R at a corner: the run should stay straight
 - Wall in hand: roll the mouse wheel for corner, T, cross, gate
-- V, then aim at the end or side of a wall. R turns it there
-
-Gate
-- Walk up: it opens. Press E on it: red lights, it stays shut
-- Press E again: it opens by itself. Try E from above too
-
-Camera
 - From above with a wall in hand, Ctrl and the wheel zooms
 
+Gate and repair
+- Walk up: it opens. Press E on it: red lights, it stays shut
+- Press E again: it opens by itself. Try E from above too
+- On foot, hold H at a damaged building. The price shows first
+
 Tell Claude
-- Do the corners guess right? When did they guess wrong?
-- Does the wheel feel right for picking a wall?
-- Is Ctrl and the wheel okay for zooming while you build?
+- When did a corner guess wrong?
+- Does the wheel feel right, and Ctrl and the wheel to zoom?
+- Is the repair price fair?
