@@ -1,8 +1,16 @@
 # Current scope
 
-**Stage 3 of 8: Raid.** Part 1, Guns, is built and passing its automatic checks. Not tested in game by Scott yet. Parts 2 (Defense) and 3 (Backup) are not started: Scott plays each part before the next begins.
+**Stage 3 of 8: Raid.** Part 2, Defense, is built and passing its automatic checks. Not tested in game by Scott yet. Part 3 (Backup) is not started: Scott plays each part before the next begins.
 
-Part 1 is done when Scott can call in a few Scouts, fight them with the rifle and the launcher, go down, wake up at his base and win. The question it answers: are the guns fun by themselves?
+Part 2 is done when Scott can build a turret, get noticed, hold off two waves with a Breaker in the second, repair what was hit, and both win and lose. The question it answers: is defending the base fun, or does he just stand and shoot?
+
+Part 1, Guns, was played by Scott on 2026-12-24 ("fighting was smooth") and merged. The rifle was hard to land on Scouts and the launcher too easy, so part 2 brings them closer together.
+
+**Changes Scott asked for after playing stage 2** (2026-12-24), built on their own branch on top of part 1 and passing their automatic checks. Not tested in game yet:
+- An ore scanner (C). It already accepts buried ore, which doesn't exist yet.
+- Free placing (V) next to the build grid, so pieces can touch and turn any way.
+- The wall preview shows the corner it is about to make.
+- Holding the mouse wheel in turns the overhead camera. Q and E no longer do.
 
 **Done and merged**, both played by Scott on 2026-12-24:
 - Stage 1, Camera switch. Felt smooth. He will watch the switch more closely next time, so its timing stays easy to change.
@@ -37,4 +45,4 @@ Space, ships, trading, diplomacy, other planets, block-built ships and blueprint
 ## Later
 - Sounds for digging, the smelter and building (only the fight has sound so far).
 - Drones that carry ore from drills too far away to feed a smelter.
-- A way to see far-off ore rocks without walking the whole patch.
+- Drones that go and dig ore themselves, can be attacked while doing it, and may need defenders. Scott is not sure he wants the drill to send ore by itself for good; it stays for now. Next step after part 2 is played: a small tryout where the helper drone digs and hauls and Scouts can wreck it. Scott decides from playing it whether it stays.

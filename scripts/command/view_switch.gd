@@ -8,6 +8,8 @@ signal view_changed(overhead: bool)
 var overhead: bool = false
 var blend: float = 0.0
 var camera: Camera3D
+## True while the mouse wheel is held in to turn the overhead camera.
+var turning: bool = false
 
 var _tuning: Tuning
 var _settings: Settings
@@ -16,6 +18,7 @@ var _world: VerathPatch
 var _focus: Vector3
 var _yaw: float = 0.0
 var _zoom: float
+var _held_at: Vector2
 var _zoom_wanted: float
 
 
@@ -36,12 +39,42 @@ func setup(tuning: Tuning, settings: Settings, player: Player, world: VerathPatc
 
 
 func toggle() -> void:
+	stop_turning()
 	overhead = not overhead
 	if overhead and blend <= 0.0:
 		_focus = _player.global_position
 		_yaw = _player.look_yaw
 	_player.in_control = not overhead
 	view_changed.emit(overhead)
+
+
+## Hides the pointer and lets the mouse turn the camera instead.
+func start_turning() -> void:
+	if not overhead or turning:
+		return
+	_held_at = get_viewport().get_mouse_position()
+	turning = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Gives the pointer back right where it was.
+func stop_turning() -> void:
+	if not turning:
+		return
+	turning = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_viewport().warp_mouse(_held_at)
+
+
+func turn(motion: Vector2) -> void:
+	_yaw = wrapf(_yaw - motion.x * Player.LOOK_SCALE * _settings.mouse_sensitivity * _tuning.drag_turn, -PI, PI)
+
+
+## Where on the screen you are aiming: the pointer from above, the middle on foot.
+func aim_point() -> Vector2:
+	if not overhead:
+		return get_viewport().get_visible_rect().size * 0.5
+	return _held_at if turning else get_viewport().get_mouse_position()
 
 
 func find_player() -> void:
@@ -62,7 +95,6 @@ func _process(delta: float) -> void:
 
 func _slide(delta: float) -> void:
 	var wish := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
-	_yaw += Input.get_axis(&"turn_right", &"turn_left") * deg_to_rad(_tuning.turn_speed_degrees) * delta
 	var step := Basis(Vector3.UP, _yaw) * Vector3(wish.x, 0, wish.y) * _tuning.pan_speed * _zoom * delta
 	var wanted := _world.keep_inside(_focus + step)
 	_focus = Vector3(wanted.x, lerpf(_focus.y, wanted.y, 1.0 - exp(-5.0 * delta)), wanted.z)
