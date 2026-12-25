@@ -124,14 +124,15 @@ func _check_repairs() -> void:
 	await _wait(0.1)
 	# Bolts from the wave before can still be in the air, so ask the wall how hurt it is.
 	var hurt_to := "%d%%" % ceili(game.outpost.state.soundness(state) * 100.0)
-	_check("a damaged piece says how to fix it (%s)" % game._prompt(), game._prompt().contains("Hold H to repair   (%s)" % hurt_to) and game.outpost.state.soundness(state) < 0.35)
+	_check("a damaged piece says how to fix it (%s)" % game._prompt(), game._prompt().contains("Hold H to repair: 1 plate   (%s)" % hurt_to) and game.outpost.state.soundness(state) < 0.35)
 	await _shot("4_damaged_wall")
 	await _hold(KEY_H, 0.6)
 	var partly := game.outpost.state.soundness(state)
 	await _wait(0.3)
 	_check("holding H repairs it, letting go stops (%.0f%%)" % (partly * 100.0), partly > 0.4 and partly < 1.0 and game.outpost.state.soundness(state) == partly)
 	await _hold(KEY_H, 1.2)
-	_check("until it is as good as new", game.outpost.state.soundness(state) == 1.0)
+	_check("until it is as good as new, for 1 plate in all", game.outpost.state.soundness(state) == 1.0 and game.outpost.state.plates == 17)
+	_check_repair_prices()
 	game.outpost.hurt(building, 70.0)
 	var before := game.outpost.state.plates
 	game.outpost.remove(building)
@@ -139,6 +140,27 @@ func _check_repairs() -> void:
 	game.outpost.build(wall, square, 0)
 	game.outpost.hurt(game.outpost.buildings[game.outpost.state.buildings[-1]], 1000.0)
 	_check("enough damage destroys it", game.outpost.state.count(Blueprint.WALL) == 0 and game.outpost.problem_with(wall, square).is_empty())
+
+
+func _check_repair_prices() -> void:
+	var state := game.outpost.state
+	var had := Vector2i(state.ore, state.plates)
+	var smelter := state.buildings[0]
+	var full := smelter.health
+	smelter.health = full * 0.01
+	state.ore = 0
+	_check("no ore, no repair", not state.repair(smelter, 50.0) and game._repair_words(smelter) == "Repair needs 10 ore. You have none")
+	state.ore = 4
+	state.plates = 0
+	for i: int in 200:
+		state.repair(smelter, 5.0)
+	_check("4 ore fixes 4 ore's worth, and a smelter never needs plates", state.ore == 0 and is_equal_approx(smelter.health, full * 0.41))
+	state.ore = 50
+	for i: int in 200:
+		state.repair(smelter, 5.0)
+	_check("all of it costs half the price of a new one", smelter.health == full and state.ore == 44)
+	state.ore = had.x
+	state.plates = had.y
 
 
 func _check_second_wave() -> void:
@@ -209,7 +231,7 @@ func _check_breaker_march() -> void:
 	await _wait(0.1)
 	var smelter := game.outpost.buildings[state.buildings[0]]
 	var wall := _piece(Blueprint.WALL)
-	var way := Vector2(game.raid.side.x - smelter.position.x, game.raid.side.z - smelter.position.z).normalized()
+	var way := _side_with_room(_flat(smelter), wall)
 	var middle := _flat(smelter) + way * 8.0
 	# A line of walls straight across its path.
 	for i: int in range(-3, 4):
@@ -258,6 +280,21 @@ func _check_breaker_march() -> void:
 	await _tap(KEY_G)
 	await _wait(0.1)
 	_check("then you can try again", game.raid.phase == Raid.Phase.COUNTDOWN and game.raid.wave == 0)
+
+
+## Moves the raid to a side where the whole line of walls fits and the turret is out of the way.
+func _side_with_room(from: Vector2, wall: Blueprint) -> Vector2:
+	var turret: BuildingState = game.outpost.state.buildings.filter(func(each: BuildingState) -> bool: return each.kind == Blueprint.TURRET)[0]
+	var turret_way := (game.outpost.state.center_of(turret) - from).normalized()
+	for i: int in 64:
+		var way := Vector2.from_angle(i * TAU / 64.0)
+		var fits := range(-3, 4).all(func(n: int) -> bool: return game.outpost.problem_with_free(wall, from + way * 8.0 + way.orthogonal() * n * 2.0, way.orthogonal().angle()).is_empty())
+		var spot := game.world.on_ground(from.x + way.x * 60.0, from.y + way.y * 60.0)
+		if fits and way.dot(turret_way) < 0.3 and game.world.keep_inside(spot, 20.0).distance_to(spot) < 0.1:
+			game.raid._set_side(spot)
+			return way
+	_check("found a side with room for the walls", false)
+	return Vector2.RIGHT
 
 
 ## Some Scouts leave you alone and shoot turrets and drills.

@@ -230,11 +230,10 @@ func hurt(building: Building, amount: float) -> void:
 	destroyed.emit(building)
 
 
-## False if there is nothing to fix.
+## False if there is nothing to fix, or nothing to fix it with.
 func repair(building: Building, amount: float) -> bool:
-	if state.soundness(building.state) >= 1.0:
+	if not state.repair(building.state, amount):
 		return false
-	building.state.health = minf(state.blueprint_of(building.state).health, building.state.health + amount)
 	building.show_soundness(state.soundness(building.state))
 	return true
 

@@ -12,6 +12,7 @@ The Remnant outpost
 
 Around it
 - Put a turret near them. It holds fire until they're angry
+- Repairs cost ore or plates now. Is the price fair?
 - Turrets don't start a raid now. G still calls a practice one
 - In a G raid, yellow-eyed Scouts shoot turrets and drills
 - Lose your last smelter: RAID LOST fills the screen
