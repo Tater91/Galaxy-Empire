@@ -2,19 +2,18 @@
 # Update it with every build. Lines starting with # are not shown.
 # A line without a dash is a heading. Keep it short enough to fit on one screen.
 
-Walls
-- Run plain walls around a square. No R needed: the corners form
-- Put a wall inside the square. Nothing around it should change
-- Press R at a corner: the run should stay straight
-- Wall in hand: roll the mouse wheel for corner, T, cross, gate
-- From above with a wall in hand, Ctrl and the wheel zooms
+Drag out walls (key 3, plain wall)
+- Hold left-click and drag. The count and price show before you let go
+- While you hold, tap R to lock a corner, then go a new way
+- Start on the last wall of a run: it carries on from there
+- Right-click while you hold: nothing gets built
+- Try it on foot and from above
 
-Gate and repair
-- Walk up: it opens. Press E on it: red lights, it stays shut
-- Press E again: it opens by itself. Try E from above too
-- On foot, hold H at a damaged building. The price shows first
+At an angle
+- Press V first, then drag. Each stretch goes any way you point
+- Lock two corners and go back to the start: it closes the shape
 
 Tell Claude
-- When did a corner guess wrong?
-- Does the wheel feel right, and Ctrl and the wheel to zoom?
-- Is the repair price fair?
+- Is R a good key for locking a corner?
+- Did a run stop, or turn, where you didn't expect it?
+- Do the angled corners look right up close?

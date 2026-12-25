@@ -14,6 +14,7 @@ Part 1, Guns, was played by Scott on 2026-12-24 ("fighting was smooth") and merg
 - An ore scanner (C). It already accepts buried ore, which doesn't exist yet.
 - Free placing (V) next to the build grid, so pieces can touch and turn any way.
 - Wall pieces picked by hand (the mouse wheel, or 3 again): straight, corner, T, cross and gate. From above, Ctrl and the wheel zooms while a wall is in hand. On the grid, the last plain wall of a run turns the corner when you carry on beside it, and nothing else changes shape: a wall inside a square stays plain, and so does any piece picked by hand. R overrides it. Placed freely, a piece joins only the end or side it is aimed at. Old saves turn into the matching pieces.
+- Holding left-click and dragging lays a whole run of plain walls, with its count and price shown before letting go. R locks a corner while dragging. On the grid runs go square; with V on, each stretch goes at any angle, and its walls overlap a little so the ends meet. Right-click cancels.
 - Repairs cost ore for a smelter and plates for everything else, up to half the price of a new one.
 - E on a gate switches it between opening by itself and staying shut, on foot or from above. Red lights mean it stays shut.
 - Moving the mouse up or down with the wheel held in swoops the overhead camera low or lifts it to look straight down.

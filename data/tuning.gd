@@ -87,6 +87,11 @@ extends Resource
 @export var drill_plates: int = 12
 @export var wall_plates: int = 2
 @export var gate_plates: int = 4
+## The most walls you can drag out in one go, and how far off you can aim while you do it on foot.
+@export var drag_longest: int = 40
+@export var drag_reach: float = 60.0
+## Placing freely, a stretch this close to a 45 degree line is pulled straight.
+@export var drag_straightens_within: float = 4.0
 ## A gate opens when you are this close to it.
 @export var gate_opens_within: float = 2.8
 @export var gate_speed: float = 4.0

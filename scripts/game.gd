@@ -119,8 +119,10 @@ func _process(delta: float) -> void:
 	if fight.active:
 		status += "\nRaiders left: %d" % fight.raiders.size()
 	hud.show_status(status)
-	hud.show_choice(builder.chosen, outpost.state, builder.free)
+	hud.show_choice(builder.chosen, outpost.state, builder.free, builder.dragging())
 	hud.show_prompt(_prompt())
+	var pricing := builder.run != null and view.overhead and not get_tree().paused
+	hud.show_tag(builder.run.words() if pricing else "", view.aim_point())
 	if get_tree().paused:
 		return
 	_repair(delta)
@@ -132,6 +134,8 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_released(&"dig"):
 		_let_go()
+		if builder.dragging():
+			hud.show_note(builder.release())
 	if event.is_action_released(&"turn_camera"):
 		view.stop_turning()
 	if event.is_action_pressed(&"menu"):
@@ -400,6 +404,14 @@ func _building_input(event: InputEvent) -> bool:
 	if event.is_action_pressed(&"free_place"):
 		builder.toggle_free()
 		return true
+	# While dragging, the turn key locks a corner instead.
+	if builder.dragging() and event.is_action(&"rotate_piece"):
+		if event.is_pressed() and not event.is_echo():
+			var trouble := builder.lock_corner()
+			hud.show_note(trouble)
+			if trouble.is_empty():
+				sounds.play(&"swap", -8.0)
+		return true
 	# Placing freely, holding the key keeps it turning.
 	if event.is_action_pressed(&"rotate_piece", builder.free):
 		builder.turn()
@@ -408,11 +420,12 @@ func _building_input(event: InputEvent) -> bool:
 	if click == null or not click.pressed:
 		return false
 	if click.button_index == MOUSE_BUTTON_LEFT:
-		var problem := builder.place()
-		hud.show_note(problem)
+		hud.show_note(builder.press())
 		return true
 	if click.button_index == MOUSE_BUTTON_RIGHT:
-		builder.put_away()
+		# During a drag it only drops the run, and the wall stays in hand.
+		if not builder.stop_drag():
+			builder.put_away()
 		return true
 	return _wheel_shape(click)
 
@@ -461,7 +474,9 @@ func _prompt() -> String:
 	if get_tree().paused:
 		return ""
 	if builder.chosen != null:
-		return builder.problem
+		if builder.run == null:
+			return builder.problem
+		return "" if view.overhead else builder.run.words()
 	if view.overhead:
 		var pointed := builder.building_aimed_at()
 		return _building_words(pointed.state) if pointed != null and pointed.state.kind == Blueprint.GATE else ""
@@ -574,6 +589,7 @@ func _on_view_changed(overhead: bool) -> void:
 	outpost.show_from_above(overhead)
 	fight.show_from_above(overhead)
 	_let_go()
+	builder.stop_drag()
 	_update_mouse()
 	if overhead:
 		_finish_step(Step.WALK)
@@ -593,6 +609,7 @@ func _set_paused(paused: bool) -> void:
 		settings.save_to_disk()
 	elif paused and not get_tree().paused:
 		_let_go()
+		builder.stop_drag()
 		view.stop_turning()
 		save_game()
 	get_tree().paused = paused
