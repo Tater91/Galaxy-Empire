@@ -12,20 +12,22 @@ var _tuning: Tuning
 var _player: Player
 var _arms: Arms
 var _fight: Fight
+var _raid: Raid
 var _view: ViewSwitch
 ## Where each recent hit came from, and how long ago.
 var _hurts: Array[Dictionary] = []
 var _since_hit: float = INF
-var _hit_wrecked: bool = false
+var _hit_result: Raider.Result = Raider.Result.HIT
 var _since_start: float = INF
 var _flash: float = 0.0
 
 
-func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, view: ViewSwitch) -> void:
+func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, raid: Raid, view: ViewSwitch) -> void:
 	_tuning = tuning
 	_player = player
 	_arms = arms
 	_fight = fight
+	_raid = raid
 	_view = view
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -34,9 +36,9 @@ func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, view: ViewS
 		_flash = 1.0)
 	player.woke_up.connect(_hurts.clear)
 	fight.started.connect(func() -> void: _since_start = 0.0)
-	fight.scored.connect(func(wrecked: bool) -> void:
+	fight.scored.connect(func(result: Raider.Result) -> void:
 		_since_hit = 0.0
-		_hit_wrecked = wrecked)
+		_hit_result = result)
 
 
 func _process(delta: float) -> void:
@@ -55,6 +57,9 @@ func _draw() -> void:
 	var middle := size * 0.5
 	_draw_edges()
 	_draw_health()
+	_draw_countdown()
+	if _view.blend <= 0.0 or _view.blend >= 1.0:
+		_draw_breakers()
 	if _player.down:
 		_banner("You're down. You wake up at your base in %d" % ceili(maxf(_player.wakes_in, 0.0)), middle.y - 120.0, INF)
 		return
@@ -66,6 +71,8 @@ func _draw() -> void:
 		return
 	if _since_start < ARRIVE_TIME and _fight.active:
 		_arrow(middle, _fight.came_from, Color(1.0, 0.78, 0.30, 0.9 * (1.0 - _since_start / ARRIVE_TIME)))
+	if _raid.counting():
+		_arrow(middle, _raid.side, Color(1.0, 0.78, 0.30, 0.45))
 	for hurt: Dictionary in _hurts:
 		_arrow(middle, hurt["from"], Color(BAD, 0.9 * (1.0 - hurt["age"] / HURT_TIME)))
 	_draw_hit_mark(middle)
@@ -81,12 +88,14 @@ func _arrow(middle: Vector2, from: Vector3, color: Color) -> void:
 
 
 func _draw_hit_mark(middle: Vector2) -> void:
-	var lasts := 0.3 if _hit_wrecked else 0.14
+	var lasts := 0.3 if _hit_result == Raider.Result.WRECKED else 0.14
 	if _since_hit > lasts:
 		return
-	var color := Color(BAD if _hit_wrecked else Color.WHITE, 1.0 - _since_hit / lasts)
+	var wrecked := _hit_result == Raider.Result.WRECKED
+	var plain := Color(0.6, 0.6, 0.65) if _hit_result == Raider.Result.ARMOR else Color.WHITE
+	var color := Color(BAD if wrecked else plain, 1.0 - _since_hit / lasts)
 	for corner: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
-		draw_line(middle + corner * 7.0, middle + corner * (18.0 if _hit_wrecked else 13.0), color, 2.5, true)
+		draw_line(middle + corner * 7.0, middle + corner * (18.0 if wrecked else 13.0), color, 2.5, true)
 
 
 func _draw_gun(middle: Vector2) -> void:
@@ -99,6 +108,25 @@ func _draw_gun(middle: Vector2) -> void:
 		if _arms.reload > 0.0:
 			_bar(at, Vector2(120, 7), 1.0 - _arms.reload / _tuning.launcher_reload, Color(1.0, 0.78, 0.30))
 		draw_arc(middle, 22.0, 0.0, TAU, 32, Color(1, 1, 1, 0.55), 1.5, true)
+
+
+## How long until the next wave, up top where the task is.
+func _draw_countdown() -> void:
+	if not _raid.counting():
+		return
+	var seconds := ceili(_raid.left)
+	var what := "Raid" if _raid.phase == Raid.Phase.COUNTDOWN else "Wave %d of %d" % [_raid.wave + 1, _raid.waves()]
+	_banner("%s in %d:%02d      G: bring it on" % [what, seconds / 60, seconds % 60], size.y - 175.0, INF, 22)
+
+
+## A bar over each Breaker, so you can tell what is hurting it.
+func _draw_breakers() -> void:
+	for raider: Raider in _fight.raiders:
+		var head := raider.global_position + Vector3(0, 2.0, 0)
+		if not raider is Breaker or _view.camera.is_position_behind(head):
+			continue
+		var at := _view.camera.unproject_position(head)
+		_bar(at - Vector2(35, 0), Vector2(70, 7), raider.health / raider.max_health, BAD)
 
 
 func _draw_health() -> void:
@@ -134,13 +162,13 @@ func _bar(at: Vector2, bar_size: Vector2, share: float, color: Color) -> void:
 	draw_rect(Rect2(at, Vector2(bar_size.x * clampf(share, 0.0, 1.0), bar_size.y)), color)
 
 
-func _banner(text: String, height: float, blink: float) -> void:
+func _banner(text: String, height: float, blink: float, font_size: int = 30) -> void:
 	var color := BAD
 	if is_finite(blink):
 		color = BAD.lerp(Color.WHITE, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * blink))
-	var wide := get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
-	draw_rect(Rect2(size.x * 0.5 - wide * 0.5 - 24, height - 36, wide + 48, 54), BACK)
-	_label(text, Vector2(size.x * 0.5, height), 30, color)
+	var wide := get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_rect(Rect2(size.x * 0.5 - wide * 0.5 - 24, height - font_size * 1.2, wide + 48, font_size * 1.8), BACK)
+	_label(text, Vector2(size.x * 0.5, height), font_size, color)
 
 
 func _label(text: String, center: Vector2, font_size: int, color: Color) -> void:

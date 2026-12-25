@@ -3,7 +3,7 @@ extends SceneTree
 ## Run: godot --headless --path . --script res://tests/stage3_check.gd
 ## Add `-- --shots=/some/folder` (with a display) to save pictures along the way.
 
-const SAVE: String = "user://stage3_check.json"
+var save_at: String = "user://stage3_check.json"
 const MIDDLE := Vector2(800, 450)
 
 var game: Game
@@ -23,8 +23,8 @@ func _run() -> void:
 	seed(5)
 	root.size = Vector2i(1600, 900)
 	for ending: String in ["", ".backup", ".old"]:
-		if FileAccess.file_exists(SAVE + ending):
-			DirAccess.remove_absolute(SAVE + ending)
+		if FileAccess.file_exists(save_at + ending):
+			DirAccess.remove_absolute(save_at + ending)
 	await _start()
 	_check_sounds()
 	await _check_tools()
@@ -42,7 +42,7 @@ func _start() -> void:
 	if game != null:
 		game.free()
 	game = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Game
-	game.save_path = SAVE
+	game.save_path = save_at
 	root.add_child(game)
 	current_scene = game
 	await _wait(0.4)
@@ -100,11 +100,11 @@ func _check_hunting() -> void:
 	_stand(Vector2(0, 0))
 	await _tap(KEY_G)
 	await _wait(0.1)
-	_check("G calls in %d Scouts" % game.tuning.scouts_called, game.fight.active and game.fight.scouts.size() == game.tuning.scouts_called)
-	_check("the game saved just before", FileAccess.file_exists(SAVE))
+	_check("G calls in %d Scouts" % game.tuning.scouts_called, game.fight.active and game.fight.raiders.size() == game.tuning.scouts_called)
+	_check("the game saved just before", FileAccess.file_exists(save_at))
 	_check("the task moved on again", game.step == Game.Step.FIGHT)
 	var nearest := INF
-	for scout: Scout in game.fight.scouts:
+	for scout: Scout in game.fight.raiders:
 		nearest = minf(nearest, scout.position.distance_to(game.player.position))
 	_check("they start well away (%.0f m)" % nearest, nearest > 30.0)
 	await _shot("4_coming")
@@ -121,7 +121,7 @@ func _check_hunting() -> void:
 			first_hit = waited
 			await _shot("5_hit")
 		var firing := 0
-		for scout: Scout in game.fight.scouts:
+		for scout: Scout in game.fight.raiders:
 			firing += int(scout.mode != Scout.Mode.REST)
 			var ground := game.world.height_at(scout.position.x, scout.position.z)
 			inside = inside and scout.position.y > ground + 0.3 and maxf(absf(scout.position.x), absf(scout.position.z)) < game.world.half_size
@@ -153,7 +153,7 @@ func _check_going_down() -> void:
 	_check("the fight is still going", game.fight.active)
 	await _tap(KEY_TAB)
 	await _wait(1.3)
-	_check("from above, a ring marks every Scout", game.fight.scouts.all(func(scout: Scout) -> bool: return scout._ring.visible))
+	_check("from above, a ring marks every Scout", game.fight.raiders.all(func(scout: Raider) -> bool: return scout._ring.visible))
 	var waited := 0.0
 	while game.player.health >= game.tuning.player_health and waited < 25.0:
 		await _wait(0.1)
@@ -171,10 +171,10 @@ func _check_quitting() -> void:
 	paused = false
 	await _start()
 	_check("quitting mid-fight goes back to just before it", not game.fight.active and game.outpost.state.ore < 500 and game.step == Game.Step.CALL)
-	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	var old: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(save_at))
 	old.erase("fights_won")
 	old["step"] = "DONE"
-	var file := FileAccess.open(SAVE, FileAccess.WRITE)
+	var file := FileAccess.open(save_at, FileAccess.WRITE)
 	file.store_string(JSON.stringify(old))
 	file.close()
 	await _start()
@@ -206,9 +206,9 @@ func _check_shooting() -> void:
 	print("      perfect aim clears them in %.1f s with %.0f health left" % [waited, game.player.health])
 	_check("the rifle can win the fight", not game.fight.active and game.fight.fights_won == 1)
 	await _wait(0.2)
-	_check("the last task is done", game.step == Game.Step.DONE)
+	_check("the gun tasks are done", game.step == Game.Step.TURRET)
 	await _start()
-	_check("the win was saved", game.fight.fights_won == 1 and game.step == Game.Step.DONE)
+	_check("the win was saved", game.fight.fights_won == 1 and game.step == Game.Step.TURRET)
 	game.player.take_hit(50.0, Vector3.ZERO)
 	await _wait(game.tuning.heal_after - 1.0)
 	_check("you don't heal right away", game.player.health == 50.0)
@@ -220,9 +220,9 @@ func _check_launcher() -> void:
 	_stand(Vector2(0, 0))
 	await _tap(KEY_Q)
 	await _tap(KEY_Q)
-	game.fight.start(4)
+	game.fight.start(4, 0, game.fight.far_spot())
 	for i: int in 4:
-		var scout := game.fight.scouts[i]
+		var scout := game.fight.raiders[i]
 		scout.set_physics_process(false)
 		scout.position = game.world.on_ground(-3.0 + i * 2.0, -18.0) + Vector3(0, 1.3, 0)
 		scout.reset_physics_interpolation()
@@ -235,9 +235,9 @@ func _check_launcher() -> void:
 	await _wait(0.45)
 	await _shot("10_blast")
 	await _wait(0.3)
-	print("      one shell left %d of 4 bunched Scouts" % game.fight.scouts.size())
-	_check("one shell breaks up a group", game.fight.scouts.size() <= 1)
-	for scout: Scout in game.fight.scouts.duplicate():
+	print("      one shell left %d of 4 bunched Scouts" % game.fight.raiders.size())
+	_check("one shell breaks up a group without clearing it", game.fight.raiders.size() in [1, 2])
+	for scout: Scout in game.fight.raiders.duplicate():
 		scout.take_hit(1000.0)
 	await _wait(0.1)
 	_check("the fight ends with the last one", not game.fight.active)
@@ -256,23 +256,23 @@ func _check_cover() -> void:
 		game.outpost.build(wall, square, 0)
 	_stand(Vector2(0, 0))
 	await _wait(0.2)
-	game.fight.start(4)
-	for scout: Scout in game.fight.scouts:
+	game.fight.start(4, 0, game.fight.far_spot())
+	for scout: Scout in game.fight.raiders:
 		scout.set_physics_process(false)
-	var shooter := game.fight.scouts[0]
+	var shooter := game.fight.raiders[0]
 	shooter.position = game.world.on_ground(0, -10) + Vector3(0, 1.0, 0)
 	for i: int in 20:
 		game.fight.fire_bolt(shooter, game.player.position + Vector3(0, 0.7, 0))
 	await _wait(0.8)
 	_check("a wall stops low shots", game.player.health == game.tuning.player_health)
-	for scout: Scout in game.fight.scouts:
+	for scout: Scout in game.fight.raiders:
 		scout.set_physics_process(true)
 	var highest := 0.0
 	var waited := 0.0
 	while waited < 45.0 and game.player.health >= game.tuning.player_health:
 		await _wait(0.1)
 		waited += 0.1
-		for scout: Scout in game.fight.scouts:
+		for scout: Scout in game.fight.raiders:
 			highest = maxf(highest, scout.position.y - game.world.height_at(scout.position.x, scout.position.z))
 	await _shot("11_behind_walls")
 	_check("a ring of walls doesn't make you safe (hit after %.0f s, Scouts rose to %.1f m)" % [waited, highest], waited < 45.0 and highest > 2.5)
@@ -284,7 +284,7 @@ func _check_cover() -> void:
 
 func _nearest_seen() -> Scout:
 	var best: Scout = null
-	for scout: Scout in game.fight.scouts:
+	for scout: Scout in game.fight.raiders:
 		var eye := game.player.eye_transform().origin
 		var query := PhysicsRayQueryParameters3D.create(eye, scout.position, VerathPatch.LAYER_GROUND | VerathPatch.LAYER_SOLID)
 		if game.get_world_3d().direct_space_state.intersect_ray(query).is_empty():

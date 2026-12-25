@@ -2,6 +2,9 @@ class_name Outpost
 extends Node3D
 ## Your base on the ground: ore deposits, buildings, and the rules for where they fit.
 
+signal placed(building: Building)
+signal destroyed(building: Building)
+
 ## Pieces may touch, and rounding must not count as overlapping.
 const TOUCHING: float = 0.02
 ## How far the ends of two walls may run into each other, so freely placed corners close up.
@@ -18,6 +21,7 @@ var _world: VerathPatch
 var _player: Player
 ## Trees and the pod, before anything of ours was added.
 var _nature: Array[Vector3] = []
+var _nature_and_rocks: Array[Vector3] = []
 var _taken: Dictionary[Vector2i, BuildingState] = {}
 var _obstacles: Dictionary[BuildingState, Vector3] = {}
 var _from_above: bool = false
@@ -32,6 +36,7 @@ func setup(tuning: Tuning, world: VerathPatch, player: Player) -> void:
 	_nature = world.obstacles.duplicate()
 	blueprints = Blueprint.catalog(tuning)
 	_place_deposits()
+	_nature_and_rocks = world.obstacles.duplicate()
 	state = OutpostState.new(tuning, deposits.size())
 
 
@@ -146,8 +151,47 @@ func build(blueprint: Blueprint, square: Vector2i, turns: int) -> void:
 
 
 func remove(building: Building) -> void:
+	state.remove(building.state)
+	_clear_away(building)
+
+
+## Damage from raiders. At zero the building is gone, with whatever was in it.
+func hurt(building: Building, amount: float) -> void:
+	if not buildings.has(building.state):
+		return
+	building.state.health = maxf(0.0, building.state.health - amount)
+	building.show_soundness(state.soundness(building.state))
+	if building.state.health > 0.0:
+		return
+	state.lose(building.state)
+	_clear_away(building)
+	destroyed.emit(building)
+
+
+## False if there is nothing to fix.
+func repair(building: Building, amount: float) -> bool:
+	if state.soundness(building.state) >= 1.0:
+		return false
+	building.state.health = minf(state.blueprint_of(building.state).health, building.state.health + amount)
+	building.show_soundness(state.soundness(building.state))
+	return true
+
+
+## How far a spot is from the edge of a building.
+func gap_to(building: BuildingState, spot: Vector2) -> float:
+	var gap := INF
+	for box: Footprint in _footprints_of(building):
+		gap = minf(gap, box.distance_to(spot))
+	return gap
+
+
+## Trees, the pod and ore rocks: what was here before you built anything.
+func nature() -> Array[Vector3]:
+	return _nature_and_rocks
+
+
+func _clear_away(building: Building) -> void:
 	var gone := building.state
-	state.remove(gone)
 	buildings.erase(gone)
 	if not gone.free:
 		for square: Vector2i in state.blueprint_of(gone).squares_from(gone.square):
@@ -219,6 +263,8 @@ func _spawn(building: BuildingState) -> void:
 		var thing := Vector3(node.position.x, node.position.z, blueprint.drone_radius)
 		_obstacles[building] = thing
 		_world.obstacles.append(thing)
+	node.show_soundness(state.soundness(building))
+	placed.emit(node)
 
 
 ## Redraws whatever depends on its neighbors: wall joints and drill pipes.

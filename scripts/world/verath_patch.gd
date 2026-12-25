@@ -90,10 +90,11 @@ func clear_spot(spot: Vector3, clearance: float) -> Vector3:
 
 
 ## Bends a path sideways around whatever is in the way. Takes and returns flat directions.
-func steer(from: Vector3, direction: Vector3, distance: float, radius: float) -> Vector3:
+## Pass `things` to steer around only some of what is out there.
+func steer(from: Vector3, direction: Vector3, distance: float, radius: float, things: Array[Vector3] = obstacles) -> Vector3:
 	var result := Vector2(direction.x, direction.z)
 	var forward := result
-	for thing: Vector3 in obstacles:
+	for thing: Vector3 in things:
 		var offset := Vector2(thing.x - from.x, thing.y - from.z)
 		var gap := thing.z + radius + 0.4
 		var along := offset.dot(forward)

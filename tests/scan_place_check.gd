@@ -234,7 +234,7 @@ func _old_save_loads() -> bool:
 	_clear_saves()
 	_write(SAVE, JSON.stringify({"version": 1, "step": "DONE", "fights_won": 1, "outpost": {"ore": 9, "plates": 4, "buildings": [{"kind": "wall", "square": [3, 9], "turns": 1}]}}))
 	await _start()
-	return game.step == Game.Step.DONE and game.outpost.buildings.size() == 1 and not game.outpost.state.buildings[0].free
+	return game.step == Game.Step.TURRET and game.outpost.buildings.size() == 1 and not game.outpost.state.buildings[0].free
 
 
 func _place_of(saved: Dictionary) -> Dictionary:

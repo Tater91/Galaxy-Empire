@@ -12,6 +12,7 @@ var angle: float = 0.0
 var ore: int = 0
 var plates: int = 0
 var progress: float = 0.0
+var health: float = 0.0
 
 ## Worked out from where things stand, so not saved.
 var feeds: BuildingState
@@ -26,6 +27,7 @@ func to_save() -> Dictionary:
 		"ore": ore,
 		"plates": plates,
 		"progress": progress,
+		"health": health,
 	}
 	if free:
 		result["at"] = [at.x, at.y]

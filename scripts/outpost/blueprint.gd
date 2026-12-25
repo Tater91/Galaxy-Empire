@@ -7,6 +7,7 @@ const SMELTER: StringName = &"smelter"
 const DRILL: StringName = &"drill"
 const WALL: StringName = &"wall"
 const LAMP: StringName = &"lamp"
+const TURRET: StringName = &"turret"
 
 var kind: StringName
 var title: String
@@ -18,9 +19,10 @@ var squares: int
 var size: Vector2
 ## How much room the drone leaves around it. 0 means it flies over the top.
 var drone_radius: float
+var health: float
 
 
-func _init(new_kind: StringName, new_title: String, ore_cost: int, plate_cost: int, side: int, covers: Vector2, radius: float) -> void:
+func _init(new_kind: StringName, new_title: String, ore_cost: int, plate_cost: int, side: int, covers: Vector2, radius: float, toughness: float) -> void:
 	kind = new_kind
 	title = new_title
 	ore = ore_cost
@@ -28,15 +30,17 @@ func _init(new_kind: StringName, new_title: String, ore_cost: int, plate_cost: i
 	squares = side
 	size = covers
 	drone_radius = radius
+	health = toughness
 
 
 ## Everything that can be built, in the order of the number keys.
 static func catalog(tuning: Tuning) -> Array[Blueprint]:
 	return [
-		Blueprint.new(SMELTER, "Smelter", tuning.smelter_ore, 0, 2, Vector2(3.7, 3.7), 1.7),
-		Blueprint.new(DRILL, "Drill", 0, tuning.drill_plates, 2, Vector2(3.0, 3.0), 1.5),
-		Blueprint.new(WALL, "Wall", 0, tuning.wall_plates, 1, Vector2(2.0, 0.52), 0.0),
-		Blueprint.new(LAMP, "Lamp", 0, tuning.lamp_plates, 1, Vector2(0.7, 0.7), 0.3),
+		Blueprint.new(SMELTER, "Smelter", tuning.smelter_ore, 0, 2, Vector2(3.7, 3.7), 1.7, tuning.smelter_health),
+		Blueprint.new(DRILL, "Drill", 0, tuning.drill_plates, 2, Vector2(3.0, 3.0), 1.5, tuning.drill_health),
+		Blueprint.new(WALL, "Wall", 0, tuning.wall_plates, 1, Vector2(2.0, 0.52), 0.0, tuning.wall_health),
+		Blueprint.new(LAMP, "Lamp", 0, tuning.lamp_plates, 1, Vector2(0.7, 0.7), 0.3, tuning.lamp_health),
+		Blueprint.new(TURRET, "Turret", 0, tuning.turret_plates, 1, Vector2(1.4, 1.4), 0.9, tuning.turret_health),
 	]
 
 
