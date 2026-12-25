@@ -14,10 +14,12 @@ Raid (they land at the red beam, G skips the wait)
 - Rifle and launcher: closer to even now?
 - On foot, hold H at a smoking building to repair it
 - Wave 2 Breaker: launcher, or shoot its glowing back
-- Win once, then let it take your last smelter
+- Some wave 2 Scouts have yellow eyes and shoot turrets and drills
+- Win once, then let it take your last smelter: RAID LOST fills the screen
 - Quit mid-raid. You come back to just before it
 
 Tell Claude
 - Is 3 over and over a good way to pick a wall?
 - Is swooping the right way around, and the right speed?
 - Which wave was too easy or too hard?
+- Are yellow-eyed Scouts better, or should all hunt you?
