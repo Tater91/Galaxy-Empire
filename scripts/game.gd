@@ -2,8 +2,9 @@ class_name Game
 extends Node3D
 ## Ties everything together: input, the on-screen tasks, pausing and saving.
 ## Stage 1 is the camera switch. Stage 2 is mining, the smelter, building and saving.
+## Stage 3 is the Remnant raid. Only its first part, the guns, is in so far.
 
-enum Step { WALK, LIFT, PICK, SEND, DROP, DIG, SMELTER, LOAD, DRILL, WALLS, DONE }
+enum Step { WALK, LIFT, PICK, SEND, DROP, DIG, SMELTER, LOAD, DRILL, WALLS, GUNS, CALL, FIGHT, DONE }
 
 const TASKS: Dictionary[Step, String] = {
 	Step.WALK: "Look around with the mouse and walk with W A S D",
@@ -16,7 +17,10 @@ const TASKS: Dictionary[Step, String] = {
 	Step.LOAD: "Dig more ore. Press E at the smelter to load it, and again to take plates",
 	Step.DRILL: "Get 12 plates, press 2, and put a drill on an ore rock near the smelter",
 	Step.WALLS: "The drill does your digging now. Press Tab, then 3, and build 6 walls",
-	Step.DONE: "Keep growing it. Quit any time: your outpost will be here when you come back.",
+	Step.GUNS: "Time for the guns. On foot, press Q to swap the drill for your rifle",
+	Step.CALL: "Press G to call in Remnant Scouts. Q again takes out the launcher",
+	Step.FIGHT: "Shoot them down. Keep moving, use walls for cover, and watch behind you",
+	Step.DONE: "Keep growing it, or press G for another fight. Your outpost is saved when you quit.",
 }
 const WALLS_WANTED: int = 6
 const WALK_FAR_ENOUGH: float = 8.0
@@ -35,6 +39,10 @@ var settings: Settings = Settings.new()
 @onready var outpost: Outpost = $Outpost
 @onready var builder: Builder = $Builder
 @onready var hand_drill: HandDrill = $HandDrill
+@onready var sounds: Sounds = $Sounds
+@onready var fight: Fight = $Fight
+@onready var arms: Arms = $Arms
+@onready var fight_hud: FightHud = $Hud/FightHud
 @onready var hud: Hud = $Hud
 
 var _since_save: float = 0.0
@@ -42,7 +50,7 @@ var _since_save: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for part: Node in [world, player, view, commander, drone, outpost, builder, hand_drill]:
+	for part: Node in [world, player, view, commander, drone, outpost, builder, hand_drill, sounds, fight, arms]:
 		part.process_mode = Node.PROCESS_MODE_PAUSABLE
 	Controls.register()
 	settings.lift_time = tuning.lift_time
@@ -59,7 +67,12 @@ func _ready() -> void:
 	outpost.setup(tuning, world, player)
 	builder.setup(tuning, outpost, view)
 	hand_drill.setup(tuning, outpost, view)
+	sounds.setup()
+	Sounds.set_volume(settings.volume)
+	fight.setup(tuning, world, player, sounds)
+	arms.setup(tuning, view, player, fight, hand_drill)
 	_load_game()
+	fight_hud.setup(tuning, player, arms, fight, view)
 	hud.setup(settings, outpost.blueprints)
 	hud.show_view(false)
 	hud.show_task(TASKS[step])
@@ -69,6 +82,10 @@ func _ready() -> void:
 	hud.resumed.connect(_set_paused.bind(false))
 	hud.quit_asked.connect(_quit)
 	hud.start_over_asked.connect(_start_over)
+	player.hurt.connect(func(_from: Vector3) -> void: sounds.play(&"hurt", -2.0))
+	player.went_down.connect(_let_go)
+	player.woke_up.connect(func() -> void: player.wake_at(outpost.wake_spot()))
+	fight.won.connect(_on_fight_won)
 	_update_mouse()
 
 
@@ -78,7 +95,10 @@ func _process(delta: float) -> void:
 	while step < Step.DONE and _outpost_step_done():
 		_finish_step(step)
 	var doing := "on the move" if drone.has_order else "holding position"
-	hud.show_status("Ore: %d\nPlates: %d\nDrone: %s" % [outpost.state.ore, outpost.state.plates, doing])
+	var status := "Ore: %d\nPlates: %d\nDrone: %s\nIn hand: %s" % [outpost.state.ore, outpost.state.plates, doing, Arms.NAMES[arms.tool]]
+	if fight.active:
+		status += "\nScouts left: %d" % fight.scouts.size()
+	hud.show_status(status)
 	hud.show_choice(builder.chosen, outpost.state)
 	hud.show_prompt(_prompt())
 	if get_tree().paused:
@@ -90,7 +110,7 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_released(&"dig"):
-		hand_drill.digging = false
+		_let_go()
 	if event.is_action_pressed(&"menu"):
 		_set_paused(not get_tree().paused)
 		get_viewport().set_input_as_handled()
@@ -100,16 +120,56 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"switch_view"):
 		view.toggle()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"call_fight"):
+		_call_fight()
+	elif player.down and not view.overhead:
+		_look_input(event)
 	elif _building_input(event):
 		get_viewport().set_input_as_handled()
 	elif view.overhead:
 		_overhead_input(event)
 	elif event.is_action_pressed(&"dig"):
-		hand_drill.digging = true
+		hand_drill.digging = arms.tool == Arms.Tool.DRILL
+		arms.firing = arms.tool != Arms.Tool.DRILL
 	elif event.is_action_pressed(&"use"):
 		_use()
-	elif event is InputEventMouseMotion:
+	elif event.is_action_pressed(&"next_tool"):
+		arms.swap(1)
+	else:
+		_look_input(event)
+
+
+func _look_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
 		player.look((event as InputEventMouseMotion).screen_relative)
+	var click := event as InputEventMouseButton
+	if click != null and click.pressed and not player.down:
+		if click.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			arms.swap(1)
+		elif click.button_index == MOUSE_BUTTON_WHEEL_UP:
+			arms.swap(-1)
+
+
+## Stops digging and shooting.
+func _let_go() -> void:
+	hand_drill.digging = false
+	arms.firing = false
+
+
+## Saves first, so quitting halfway through puts you back to just before it.
+func _call_fight() -> void:
+	if fight.active:
+		return
+	save_game()
+	fight.start(tuning.scouts_called)
+	sounds.play(&"alarm", -6.0)
+	hud.show_note("%d Remnant Scouts are coming. The yellow mark shows where from" % tuning.scouts_called)
+
+
+func _on_fight_won() -> void:
+	sounds.play(&"clear", -6.0)
+	hud.show_note("All clear")
+	save_game()
 
 
 func _notification(what: int) -> void:
@@ -121,15 +181,19 @@ func _notification(what: int) -> void:
 		save_game()
 
 
-## Writes the outpost to disk. The game keeps running either way.
+## Writes the outpost to disk. The game keeps running either way. Not during a fight:
+## the save from just before it is the one to come back to.
 func save_game() -> void:
 	_since_save = 0.0
+	if fight.active:
+		return
 	var result := SaveFile.write(save_path, {
 		"step": Step.keys()[step],
 		"player": [player.position.x, player.position.y, player.position.z],
 		"look": [player.look_yaw, player.look_pitch],
 		"drone": [drone.position.x, drone.position.z],
 		"drone_order": [drone.order_spot.x, drone.order_spot.z] if drone.has_order else [],
+		"fights_won": fight.fights_won,
 		"outpost": outpost.state.to_save(),
 	})
 	if result != OK:
@@ -142,6 +206,10 @@ func _load_game() -> void:
 	if data.is_empty():
 		return
 	step = maxi(0, Step.keys().find(str(data.get("step")))) as Step
+	fight.fights_won = SaveFile.whole(data, "fights_won")
+	# Saves from before the guns existed had finished every task there was.
+	if step == Step.DONE and fight.fights_won == 0:
+		step = Step.GUNS
 	var at := SaveFile.numbers(data, "player")
 	if at.size() == 3:
 		var ground := world.keep_inside(Vector3(at[0], 0, at[2]), 12.5)
@@ -183,7 +251,7 @@ func _quit() -> void:
 func _building_input(event: InputEvent) -> bool:
 	for i: int in outpost.blueprints.size():
 		if event.is_action_pressed(StringName("build_%d" % (i + 1))):
-			hand_drill.digging = false
+			_let_go()
 			builder.choose(outpost.blueprints[i])
 			return true
 	if event.is_action_pressed(&"remove_piece"):
@@ -222,11 +290,13 @@ func _prompt() -> String:
 		return ""
 	if builder.chosen != null:
 		return builder.problem
-	if view.overhead:
+	if view.overhead or player.down:
 		return ""
 	var thing := hand_drill.looking_at(tuning.use_reach)
 	if thing is Deposit:
 		var left := outpost.state.deposits[(thing as Deposit).index]
+		if arms.tool != Arms.Tool.DRILL:
+			return "Press Q until you hold the drill to dig here"
 		return "Hold left-click to dig   (%d left)" % left if left > 0 else "Dug out. A drill can still reach the ore below"
 	if not thing is Building:
 		return ""
@@ -258,6 +328,12 @@ func _outpost_step_done() -> bool:
 			return state.count(Blueprint.DRILL) > 0
 		Step.WALLS:
 			return state.count(Blueprint.WALL) >= WALLS_WANTED
+		Step.GUNS:
+			return arms.tool != Arms.Tool.DRILL
+		Step.CALL:
+			return fight.active or fight.fights_won > 0
+		Step.FIGHT:
+			return fight.fights_won > 0
 	return false
 
 
@@ -283,7 +359,8 @@ func _on_view_changed(overhead: bool) -> void:
 	hud.show_view(overhead)
 	drone.from_above = overhead
 	outpost.show_from_above(overhead)
-	hand_drill.digging = false
+	fight.show_from_above(overhead)
+	_let_go()
 	_update_mouse()
 	if overhead:
 		_finish_step(Step.WALK)
@@ -302,10 +379,10 @@ func _set_paused(paused: bool) -> void:
 	if get_tree().paused and not paused:
 		settings.save_to_disk()
 	elif paused and not get_tree().paused:
-		hand_drill.digging = false
+		_let_go()
 		save_game()
 	get_tree().paused = paused
-	hud.show_menu(paused)
+	hud.show_menu(paused, fight.active)
 	_update_mouse()
 
 

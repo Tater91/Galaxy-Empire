@@ -113,6 +113,31 @@ func spot_for(center: Vector2) -> Vector3:
 	return _world.on_ground(center.x, center.y)
 
 
+## An open spot to stand near your first smelter, or near the pod if you have none.
+func wake_spot() -> Vector3:
+	var middle := Vector2(0, 12)
+	for building: BuildingState in state.buildings:
+		if building.kind == Blueprint.SMELTER:
+			middle = state.center_of(building)
+			break
+	var home := Vector2i((middle / Blueprint.GRID).floor())
+	for ring: int in range(0, 20):
+		for x: int in range(-ring, ring + 1):
+			for z: int in range(-ring, ring + 1):
+				if maxi(absi(x), absi(z)) != ring:
+					continue
+				var square := home + Vector2i(x, z)
+				var center := (Vector2(square) + Vector2.ONE * 0.5) * Blueprint.GRID
+				if _taken.has(square) or not _room_to_stand(center):
+					continue
+				return spot_for(center)
+	return spot_for(middle)
+
+
+func _room_to_stand(center: Vector2) -> bool:
+	return _world.obstacles.all(func(thing: Vector3) -> bool: return center.distance_to(Vector2(thing.x, thing.y)) > thing.z + 0.6)
+
+
 func _physics_process(delta: float) -> void:
 	state.tick(delta)
 

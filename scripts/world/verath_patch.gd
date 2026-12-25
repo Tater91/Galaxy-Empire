@@ -4,6 +4,8 @@ extends Node3D
 
 const LAYER_GROUND: int = 1
 const LAYER_SOLID: int = 2
+const LAYER_PLAYER: int = 4
+const LAYER_RAIDER: int = 8
 const CELL: float = 2.0
 const CLEARING: float = 24.0
 const POD_AT: Vector2 = Vector2(-9.0, -2.0)
@@ -85,6 +87,26 @@ func clear_spot(spot: Vector3, clearance: float) -> Vector3:
 		if not moved:
 			break
 	return keep_inside(result)
+
+
+## Bends a path sideways around whatever is in the way. Takes and returns flat directions.
+func steer(from: Vector3, direction: Vector3, distance: float, radius: float) -> Vector3:
+	var result := Vector2(direction.x, direction.z)
+	var forward := result
+	for thing: Vector3 in obstacles:
+		var offset := Vector2(thing.x - from.x, thing.y - from.z)
+		var gap := thing.z + radius + 0.4
+		var along := offset.dot(forward)
+		if along < 0.0 or along > minf(6.0, distance) + gap:
+			continue
+		var across := offset.dot(forward.orthogonal())
+		if absf(across) >= gap:
+			continue
+		var side := -1.0 if across > 0.0 else 1.0
+		var closeness := 1.0 - clampf((offset.length() - gap) / 6.0, 0.0, 1.0)
+		result += forward.orthogonal() * side * closeness * 1.8
+	result = result.normalized()
+	return Vector3(result.x, 0, result.y)
 
 
 ## Removes ferns, mushrooms and loose rocks around a spot so they don't poke through a building.

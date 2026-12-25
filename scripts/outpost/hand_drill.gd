@@ -6,6 +6,8 @@ signal dug
 
 ## True while the button is held.
 var digging: bool = false
+## In your hands. False while you hold a gun.
+var held: bool = true
 
 var _tuning: Tuning
 var _outpost: Outpost
@@ -66,7 +68,7 @@ func looking_at(reach: float) -> Node3D:
 
 
 func _physics_process(delta: float) -> void:
-	_tool.visible = _view.blend < 0.05
+	_tool.visible = held and _view.blend < 0.05
 	var hit: Dictionary = _look(_tuning.dig_reach) if digging else {}
 	var deposit := hit.get("collider") as Deposit
 	var working := deposit != null and _outpost.state.deposits[deposit.index] > 0

@@ -1,0 +1,149 @@
+class_name FightHud
+extends Control
+## Drawn over the game: health, heat, reload, hit marks, and where you are being shot from.
+
+const HURT_TIME: float = 1.4
+const ARRIVE_TIME: float = 7.0
+const GOOD := Color(0.45, 1.0, 0.75)
+const BAD := Color(1.0, 0.28, 0.20)
+const BACK := Color(0.05, 0.08, 0.10, 0.72)
+
+var _tuning: Tuning
+var _player: Player
+var _arms: Arms
+var _fight: Fight
+var _view: ViewSwitch
+## Where each recent hit came from, and how long ago.
+var _hurts: Array[Dictionary] = []
+var _since_hit: float = INF
+var _hit_wrecked: bool = false
+var _since_start: float = INF
+var _flash: float = 0.0
+
+
+func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, view: ViewSwitch) -> void:
+	_tuning = tuning
+	_player = player
+	_arms = arms
+	_fight = fight
+	_view = view
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	player.hurt.connect(func(from: Vector3) -> void:
+		_hurts.append({"from": from, "age": 0.0})
+		_flash = 1.0)
+	player.woke_up.connect(_hurts.clear)
+	fight.started.connect(func() -> void: _since_start = 0.0)
+	fight.scored.connect(func(wrecked: bool) -> void:
+		_since_hit = 0.0
+		_hit_wrecked = wrecked)
+
+
+func _process(delta: float) -> void:
+	if get_tree().paused:
+		return
+	_since_hit += delta
+	_since_start += delta
+	_flash = maxf(0.0, _flash - delta * 2.5)
+	for hurt: Dictionary in _hurts:
+		hurt["age"] += delta
+	_hurts = _hurts.filter(func(hurt: Dictionary) -> bool: return hurt["age"] < HURT_TIME)
+	queue_redraw()
+
+
+func _draw() -> void:
+	var middle := size * 0.5
+	_draw_edges()
+	_draw_health()
+	if _player.down:
+		_banner("You're down. You wake up at your base in %d" % ceili(maxf(_player.wakes_in, 0.0)), middle.y - 120.0, INF)
+		return
+	if _view.overhead:
+		if not _hurts.is_empty():
+			_banner("Your body is being shot! Press Tab to drop back in", 170.0, 9.0)
+		return
+	if _view.blend > 0.0:
+		return
+	if _since_start < ARRIVE_TIME and _fight.active:
+		_arrow(middle, _fight.came_from, Color(1.0, 0.78, 0.30, 0.9 * (1.0 - _since_start / ARRIVE_TIME)))
+	for hurt: Dictionary in _hurts:
+		_arrow(middle, hurt["from"], Color(BAD, 0.9 * (1.0 - hurt["age"] / HURT_TIME)))
+	_draw_hit_mark(middle)
+	_draw_gun(middle)
+
+
+## A bent bar around the crosshair, pointing the way you would have to turn.
+func _arrow(middle: Vector2, from: Vector3, color: Color) -> void:
+	var away := from - _player.global_position
+	var turn := wrapf(atan2(-away.x, -away.z) - _player.look_yaw, -PI, PI)
+	var angle := -PI * 0.5 - turn
+	draw_arc(middle, 150.0, angle - 0.22, angle + 0.22, 14, color, 9.0, true)
+
+
+func _draw_hit_mark(middle: Vector2) -> void:
+	var lasts := 0.3 if _hit_wrecked else 0.14
+	if _since_hit > lasts:
+		return
+	var color := Color(BAD if _hit_wrecked else Color.WHITE, 1.0 - _since_hit / lasts)
+	for corner: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
+		draw_line(middle + corner * 7.0, middle + corner * (18.0 if _hit_wrecked else 13.0), color, 2.5, true)
+
+
+func _draw_gun(middle: Vector2) -> void:
+	var at := middle + Vector2(-60, 36)
+	if _arms.tool == Arms.Tool.RIFLE and _arms.heat > 0.0:
+		_bar(at, Vector2(120, 7), _arms.heat, BAD if _arms.overheated else Color(1.0, 0.78, 0.30))
+		if _arms.overheated:
+			_label("Too hot", at + Vector2(60, 28), 16, BAD)
+	elif _arms.tool == Arms.Tool.LAUNCHER:
+		if _arms.reload > 0.0:
+			_bar(at, Vector2(120, 7), 1.0 - _arms.reload / _tuning.launcher_reload, Color(1.0, 0.78, 0.30))
+		draw_arc(middle, 22.0, 0.0, TAU, 32, Color(1, 1, 1, 0.55), 1.5, true)
+
+
+func _draw_health() -> void:
+	var share := _player.health / _tuning.player_health
+	var at := Vector2(28, size.y - 96)
+	_bar(at, Vector2(240, 16), share, BAD.lerp(GOOD, smoothstep(0.2, 0.7, share)))
+	draw_string_outline(get_theme_default_font(), at + Vector2(0, -8), "Health", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 6, Color(0, 0, 0, 0.6))
+	draw_string(get_theme_default_font(), at + Vector2(0, -8), "Health", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Hud.INK)
+
+
+## Red creeping in from the sides when you are hit or nearly down.
+func _draw_edges() -> void:
+	var low := 1.0 - smoothstep(0.0, 0.4, _player.health / _tuning.player_health)
+	var strength := clampf(_flash * 0.45 + low * 0.4, 0.0, 0.6)
+	if strength <= 0.01:
+		return
+	var solid := Color(0.7, 0.03, 0.02, strength)
+	var clear := Color(solid, 0.0)
+	var deep := size.y * 0.22
+	var a := Vector2.ZERO
+	var b := Vector2(size.x, 0)
+	var c := size
+	var d := Vector2(0, size.y)
+	var inner: Array[Vector2] = [a + Vector2(deep, deep), b + Vector2(-deep, deep), c - Vector2(deep, deep), d + Vector2(deep, -deep)]
+	var outer: Array[Vector2] = [a, b, c, d]
+	for i: int in 4:
+		var next := (i + 1) % 4
+		draw_polygon([outer[i], outer[next], inner[next], inner[i]], [solid, solid, clear, clear])
+
+
+func _bar(at: Vector2, bar_size: Vector2, share: float, color: Color) -> void:
+	draw_rect(Rect2(at - Vector2(3, 3), bar_size + Vector2(6, 6)), BACK)
+	draw_rect(Rect2(at, Vector2(bar_size.x * clampf(share, 0.0, 1.0), bar_size.y)), color)
+
+
+func _banner(text: String, height: float, blink: float) -> void:
+	var color := BAD
+	if is_finite(blink):
+		color = BAD.lerp(Color.WHITE, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * blink))
+	var wide := get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+	draw_rect(Rect2(size.x * 0.5 - wide * 0.5 - 24, height - 36, wide + 48, 54), BACK)
+	_label(text, Vector2(size.x * 0.5, height), 30, color)
+
+
+func _label(text: String, center: Vector2, font_size: int, color: Color) -> void:
+	var font := get_theme_default_font()
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_string(font, center - Vector2(wide * 0.5, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

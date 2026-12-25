@@ -8,7 +8,7 @@ signal start_over_asked
 
 const INK := Color(0.92, 0.97, 0.94)
 const PANEL := Color(0.05, 0.08, 0.10, 0.72)
-const FIRST_PERSON_KEYS: String = "WASD walk   |   Shift run   |   Space jump   |   Hold left-click dig   |   E use   |   1-4 build   |   X take down   |   Tab lift the camera   |   Esc menu"
+const FIRST_PERSON_KEYS: String = "WASD walk   |   Shift run   |   Space jump   |   Hold left-click dig or shoot   |   Q change tool   |   E use   |   1-4 build   |   X take down   |   G fight   |   Tab lift the camera   |   Esc menu"
 const OVERHEAD_KEYS: String = "WASD slide   |   Wheel zoom   |   Q E turn   |   F find yourself   |   Left-click pick   |   Right-click send   |   1-4 build   |   X take down   |   Tab drop back in"
 const BUILDING_KEYS: String = "Left-click put it down   |   R turn it   |   Right-click or the same number to stop   |   Tab switch view"
 const NOTE_TIME: float = 2.5
@@ -25,6 +25,7 @@ var _note_left: float = 0.0
 var _overhead: bool = false
 var _building: bool = false
 var _start_over: Button
+var _fight_warning: Label
 var _cards: Dictionary[Blueprint, Label] = {}
 
 
@@ -98,8 +99,9 @@ func show_status(text: String) -> void:
 	_status.text = text
 
 
-func show_menu(open: bool) -> void:
+func show_menu(open: bool, fighting: bool) -> void:
 	_menu.visible = open
+	_fight_warning.visible = fighting
 	_start_over.text = "Start over"
 
 
@@ -147,9 +149,16 @@ func _build_menu() -> void:
 	column.add_child(title)
 	_slider(column, "Mouse speed: %.1f", 0.2, 3.0, _settings.mouse_sensitivity, func(value: float) -> void: _settings.mouse_sensitivity = value)
 	_slider(column, "Camera lift time: %.1f seconds", 0.2, 2.5, _settings.lift_time, func(value: float) -> void: _settings.lift_time = value)
+	_slider(column, "Sound: %.1f", 0.0, 1.0, _settings.volume, func(value: float) -> void:
+		_settings.volume = value
+		Sounds.set_volume(value))
 	_button(column, "Back to the game", resumed.emit)
 	_start_over = _button(column, "Start over", _ask_start_over)
 	_button(column, "Save and quit", quit_asked.emit)
+	_fight_warning = Label.new()
+	_fight_warning.text = "Quit during a fight and you come back to just before it."
+	_fight_warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_fight_warning)
 	_menu.visible = false
 
 

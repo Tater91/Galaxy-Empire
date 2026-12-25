@@ -20,6 +20,8 @@ const KEYS: Dictionary[StringName, Array] = {
 	&"build_2": [KEY_2],
 	&"build_3": [KEY_3],
 	&"build_4": [KEY_4],
+	&"next_tool": [KEY_Q],
+	&"call_fight": [KEY_G],
 	&"menu": [KEY_ESCAPE],
 }
 
