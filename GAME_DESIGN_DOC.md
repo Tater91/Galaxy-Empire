@@ -58,6 +58,8 @@ Each stage of development has to be fun at the shorter loops before the longer o
 - A short entry or exit sequence (clouds, heat glow) hides the swap between planet and space
 - This hidden swap is the plan. True seamless flight is only looked at again if the swap feels wrong
 - Cell = battlefield boundary when in RTS mode
+- The ground is solid and can be dug, tunneled, built up and flattened anywhere, down to bedrock at 40 m
+- Ore shows on the surface and runs in veins below. Surface rocks hint at what is under them, and a scanner finds the rest
 
 ### Planet Types & Biomes
 | Planet Type | Example Biomes | Key Resources |
@@ -87,6 +89,8 @@ Each stage of development has to be fun at the shorter loops before the longer o
 |------|----------|----------|
 | FPS | Direct player control | Exploration, looting POIs, dogfighting |
 | RTS | Command units on map | Large battles, base building, fleet management |
+
+From overhead, a depth slider cuts the ground away to show mines.
 
 ### Rules
 - RTS view is bounded by the active planet cell or space sector. The sector map covers everything beyond it
@@ -188,6 +192,8 @@ This starts in stage 3 with The Remnant and one outpost. In stage 6 the same rul
 1. **Premade Buildings** — Ready-made structures you place whole, for fast empire expansion. Used for bases, factories and space stations.
 2. **Block Building** — Design your own ships block by block. Arrives in stage 4. Block-built bases, factories and stations are decided after stage 6.
 
+Buildings need ground under them and drop if it is dug away.
+
 ### Structure Types
 | Category | Examples |
 |----------|----------|
@@ -251,6 +257,7 @@ This starts in stage 3 with The Remnant and one outpost. In stage 6 the same rul
 ## 🔧 Tech Stack
 - **Engine:** Godot 4.8
 - **Why:** free, no royalties, and its scenes and scripts are plain text that Claude can write and check
+- **Ground:** Voxel Tools add-on, MIT license
 - **Known limit:** Godot recommends staying within about 2 to 4 km of the world center in first person, so cells stay about 2 km across
 - Details: `context/TOOLS.md`
 
@@ -264,6 +271,7 @@ Each stage ends in something playable and answers one question. A "no" means fix
 | 1. Camera switch | Walk around, lift to overhead, order one drone | Does the switch feel good? |
 | 2. Outpost | Mining, smelter, building, saving | Is growing a base fun? |
 | 3. Raid | Rifle, launcher, turret, a Remnant outpost that makes its own decisions, backup drones | Are the guns fun, does the overhead view still help in a fight, and do you know why each attack came? |
+| Diggable ground (inside stage 3) | Dig, tunnel, build up and flatten the real ground, with ore below it | Is digging a mine fun, and does the base still work on ground that moves? |
 | Before 4. Moving-world test | A small test that shifts the world around you as you travel | Can we go far without the picture shaking? |
 | 4A. Liftoff | Fly one premade block ship to one space sector, lift to the top-down view there, and land again | Does flying belong in this game? |
 | 4B. Shipyard | Build and change your own ship from blocks | Is building your own ship fun? |
