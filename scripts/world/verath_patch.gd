@@ -25,6 +25,8 @@ var _points: int
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
 var _treetops: ShaderMaterial
 var _trunks: ShaderMaterial
+## Small plants and where each one stands, so buildings can clear them.
+var _plants: Dictionary[MultiMesh, PackedVector2Array] = {}
 
 
 func build(tuning: Tuning) -> void:
@@ -83,6 +85,15 @@ func clear_spot(spot: Vector3, clearance: float) -> Vector3:
 		if not moved:
 			break
 	return keep_inside(result)
+
+
+## Removes ferns, mushrooms and loose rocks around a spot so they don't poke through a building.
+func clear_plants(spot: Vector3, reach: float) -> void:
+	for many: MultiMesh in _plants:
+		var stands := _plants[many]
+		for i: int in stands.size():
+			if absf(stands[i].x - spot.x) < reach and absf(stands[i].y - spot.z) < reach:
+				many.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ZERO), spot))
 
 
 func set_treetop_fade(amount: float) -> void:
@@ -280,10 +291,13 @@ func _scatter_random(label: String, mesh: Mesh, count: int, inner: float, small:
 		var size := _random.randf_range(small, big)
 		places.append(Transform3D(Basis(Vector3.UP, _random.randf() * TAU).scaled(Vector3.ONE * size), on_ground(spot.x, spot.y) - Vector3(0, 0.05, 0)))
 		tints.append(Color.WHITE.lerp(Color(1.15, 0.7, 1.3), _random.randf() * 0.7))
-	_scatter(label, mesh, places, tints, MeshKit.material(sway))
+	var stands: PackedVector2Array = []
+	for place: Transform3D in places:
+		stands.append(Vector2(place.origin.x, place.origin.z))
+	_plants[_scatter(label, mesh, places, tints, MeshKit.material(sway))] = stands
 
 
-func _scatter(label: String, mesh: Mesh, places: Array[Transform3D], tints: Array[Color], look: Material) -> void:
+func _scatter(label: String, mesh: Mesh, places: Array[Transform3D], tints: Array[Color], look: Material) -> MultiMesh:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_colors = true
@@ -297,6 +311,7 @@ func _scatter(label: String, mesh: Mesh, places: Array[Transform3D], tints: Arra
 	node.multimesh = many
 	node.material_override = look
 	add_child(node)
+	return many
 
 
 func _make_sky() -> void:

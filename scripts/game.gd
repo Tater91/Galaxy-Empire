@@ -1,8 +1,9 @@
 class_name Game
 extends Node3D
-## Stage 1: walk around Verath, lift the camera, send a drone, drop back in.
+## Ties everything together: input, the on-screen tasks, pausing and saving.
+## Stage 1 is the camera switch. Stage 2 is mining, the smelter, building and saving.
 
-enum Step { WALK, LIFT, PICK, SEND, DROP, DONE }
+enum Step { WALK, LIFT, PICK, SEND, DROP, DIG, SMELTER, LOAD, DRILL, WALLS, DONE }
 
 const TASKS: Dictionary[Step, String] = {
 	Step.WALK: "Look around with the mouse and walk with W A S D",
@@ -10,11 +11,18 @@ const TASKS: Dictionary[Step, String] = {
 	Step.PICK: "Left-click the white drone",
 	Step.SEND: "Right-click the ground to send it somewhere",
 	Step.DROP: "Press Tab again to drop back into your body",
-	Step.DONE: "That's the whole test. Switch back and forth as much as you like.",
+	Step.DIG: "Find a rock with orange crystals. Stand close and hold left-click to dig 20 ore",
+	Step.SMELTER: "Press 1, aim at flat ground near an ore rock, and left-click to build a smelter",
+	Step.LOAD: "Dig more ore. Press E at the smelter to load it, and again to take plates",
+	Step.DRILL: "Get 12 plates, press 2, and put a drill on an ore rock near the smelter",
+	Step.WALLS: "The drill does your digging now. Press Tab, then 3, and build 6 walls",
+	Step.DONE: "Keep growing it. Quit any time: your outpost will be here when you come back.",
 }
+const WALLS_WANTED: int = 6
 const WALK_FAR_ENOUGH: float = 8.0
 
 @export var tuning: Tuning
+@export var save_path: String = "user://outpost.json"
 
 var step: Step = Step.WALK
 var settings: Settings = Settings.new()
@@ -24,12 +32,17 @@ var settings: Settings = Settings.new()
 @onready var view: ViewSwitch = $View
 @onready var commander: Commander = $Commander
 @onready var drone: Drone = $Drone
+@onready var outpost: Outpost = $Outpost
+@onready var builder: Builder = $Builder
+@onready var hand_drill: HandDrill = $HandDrill
 @onready var hud: Hud = $Hud
+
+var _since_save: float = 0.0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for part: Node in [world, player, view, commander, drone]:
+	for part: Node in [world, player, view, commander, drone, outpost, builder, hand_drill]:
 		part.process_mode = Node.PROCESS_MODE_PAUSABLE
 	Controls.register()
 	settings.lift_time = tuning.lift_time
@@ -43,25 +56,41 @@ func _ready() -> void:
 	drone.reset_physics_interpolation()
 	commander.setup(tuning, view)
 	commander.add_unit(drone)
-	hud.setup(settings)
+	outpost.setup(tuning, world, player)
+	builder.setup(tuning, outpost, view)
+	hand_drill.setup(tuning, outpost, view)
+	_load_game()
+	hud.setup(settings, outpost.blueprints)
 	hud.show_view(false)
 	hud.show_task(TASKS[step])
 	view.view_changed.connect(_on_view_changed)
 	commander.picked.connect(func(_drone: Drone) -> void: _finish_step(Step.PICK))
 	commander.ordered.connect(func(_drone: Drone) -> void: _finish_step(Step.SEND))
 	hud.resumed.connect(_set_paused.bind(false))
-	hud.quit_asked.connect(func() -> void: get_tree().quit())
+	hud.quit_asked.connect(_quit)
+	hud.start_over_asked.connect(_start_over)
 	_update_mouse()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if step == Step.WALK and player.walked > WALK_FAR_ENOUGH:
 		_finish_step(Step.WALK)
+	while step < Step.DONE and _outpost_step_done():
+		_finish_step(step)
 	var doing := "on the move" if drone.has_order else "holding position"
-	hud.show_status("Drone: %s" % doing)
+	hud.show_status("Ore: %d\nPlates: %d\nDrone: %s" % [outpost.state.ore, outpost.state.plates, doing])
+	hud.show_choice(builder.chosen, outpost.state)
+	hud.show_prompt(_prompt())
+	if get_tree().paused:
+		return
+	_since_save += delta
+	if _since_save >= tuning.autosave_every:
+		save_game()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_released(&"dig"):
+		hand_drill.digging = false
 	if event.is_action_pressed(&"menu"):
 		_set_paused(not get_tree().paused)
 		get_viewport().set_input_as_handled()
@@ -71,15 +100,165 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"switch_view"):
 		view.toggle()
 		get_viewport().set_input_as_handled()
+	elif _building_input(event):
+		get_viewport().set_input_as_handled()
 	elif view.overhead:
 		_overhead_input(event)
+	elif event.is_action_pressed(&"dig"):
+		hand_drill.digging = true
+	elif event.is_action_pressed(&"use"):
+		_use()
 	elif event is InputEventMouseMotion:
 		player.look((event as InputEventMouseMotion).screen_relative)
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+	if not is_node_ready():
+		return
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_set_paused(true)
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save_game()
+
+
+## Writes the outpost to disk. The game keeps running either way.
+func save_game() -> void:
+	_since_save = 0.0
+	var result := SaveFile.write(save_path, {
+		"step": Step.keys()[step],
+		"player": [player.position.x, player.position.y, player.position.z],
+		"look": [player.look_yaw, player.look_pitch],
+		"drone": [drone.position.x, drone.position.z],
+		"drone_order": [drone.order_spot.x, drone.order_spot.z] if drone.has_order else [],
+		"outpost": outpost.state.to_save(),
+	})
+	if result != OK:
+		push_warning("Could not save: %s" % error_string(result))
+		hud.show_note("Could not save the game (%s)" % error_string(result))
+
+
+func _load_game() -> void:
+	var data := SaveFile.read(save_path)
+	if data.is_empty():
+		return
+	step = maxi(0, Step.keys().find(str(data.get("step")))) as Step
+	var at := SaveFile.numbers(data, "player")
+	if at.size() == 3:
+		var ground := world.keep_inside(Vector3(at[0], 0, at[2]), 12.5)
+		player.position = Vector3(ground.x, maxf(at[1], ground.y) + 0.05, ground.z)
+		player.reset_physics_interpolation()
+	var look := SaveFile.numbers(data, "look")
+	if look.size() == 2:
+		player.look_yaw = look[0]
+		player.look_pitch = clampf(look[1], -Player.LOOK_LIMIT, Player.LOOK_LIMIT)
+	var saved: Variant = data.get("outpost")
+	if saved is Dictionary:
+		outpost.load_save(saved as Dictionary)
+	var drone_at := SaveFile.numbers(data, "drone")
+	if drone_at.size() == 2:
+		drone.position = world.on_ground(drone_at[0], drone_at[1]) + Vector3(0, tuning.drone_hover_height, 0)
+		drone.reset_physics_interpolation()
+	var order := SaveFile.numbers(data, "drone_order")
+	if order.size() == 2:
+		drone.order_move(world.on_ground(order[0], order[1]))
+
+
+func _start_over() -> void:
+	var result := SaveFile.set_aside(save_path)
+	if result != OK:
+		hud.show_note("Could not start over (%s)" % error_string(result))
+		return
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func _quit() -> void:
+	settings.save_to_disk()
+	save_game()
+	get_tree().quit()
+
+
+## Number keys, turning, placing and taking down work the same in both views.
+## True if the event was used up.
+func _building_input(event: InputEvent) -> bool:
+	for i: int in outpost.blueprints.size():
+		if event.is_action_pressed(StringName("build_%d" % (i + 1))):
+			hand_drill.digging = false
+			builder.choose(outpost.blueprints[i])
+			return true
+	if event.is_action_pressed(&"remove_piece"):
+		var building := builder.building_aimed_at()
+		if building != null:
+			outpost.remove(building)
+			hud.show_note("Taken down. You got everything back")
+		return true
+	if builder.chosen == null:
+		return false
+	if event.is_action_pressed(&"rotate_piece"):
+		builder.turn()
+		return true
+	var click := event as InputEventMouseButton
+	if click == null or not click.pressed:
+		return false
+	if click.button_index == MOUSE_BUTTON_LEFT:
+		var problem := builder.place()
+		hud.show_note(problem)
+		return true
+	if click.button_index == MOUSE_BUTTON_RIGHT:
+		builder.put_away()
+		return true
+	return false
+
+
+func _use() -> void:
+	var building := hand_drill.looking_at(tuning.use_reach) as Building
+	if building != null and not outpost.state.use(building.state):
+		hud.show_note("Nothing to move yet")
+
+
+## Words for whatever you are aiming at, or why a piece won't fit.
+func _prompt() -> String:
+	if get_tree().paused:
+		return ""
+	if builder.chosen != null:
+		return builder.problem
+	if view.overhead:
+		return ""
+	var thing := hand_drill.looking_at(tuning.use_reach)
+	if thing is Deposit:
+		var left := outpost.state.deposits[(thing as Deposit).index]
+		return "Hold left-click to dig   (%d left)" % left if left > 0 else "Dug out. A drill can still reach the ore below"
+	if not thing is Building:
+		return ""
+	var state := (thing as Building).state
+	if state.kind == Blueprint.DRILL:
+		return "Feeding the smelter" if state.feeds != null else "E: take %d ore   (no smelter close enough to feed)" % state.ore
+	if state.kind == Blueprint.SMELTER:
+		var offers: Array[String] = []
+		if state.plates > 0:
+			offers.append("take %d plates" % state.plates)
+		if outpost.state.room_for_ore(state) > 0:
+			offers.append("put in %d ore" % outpost.state.room_for_ore(state))
+		var inside := "%d ore, %d plates inside" % [state.ore, state.plates]
+		return inside if offers.is_empty() else "%s\nE: %s" % [inside, ", ".join(offers)]
+	return ""
+
+
+## Whether the current stage 2 task is already done, in whatever order you did things.
+func _outpost_step_done() -> bool:
+	var state := outpost.state
+	match step:
+		Step.DIG:
+			return state.ore >= tuning.smelter_ore or state.count(Blueprint.SMELTER) > 0
+		Step.SMELTER:
+			return state.count(Blueprint.SMELTER) > 0
+		Step.LOAD:
+			return state.plates_taken > 0
+		Step.DRILL:
+			return state.count(Blueprint.DRILL) > 0
+		Step.WALLS:
+			return state.count(Blueprint.WALL) >= WALLS_WANTED
+	return false
 
 
 func _overhead_input(event: InputEvent) -> void:
@@ -103,6 +282,8 @@ func _overhead_input(event: InputEvent) -> void:
 func _on_view_changed(overhead: bool) -> void:
 	hud.show_view(overhead)
 	drone.from_above = overhead
+	outpost.show_from_above(overhead)
+	hand_drill.digging = false
 	_update_mouse()
 	if overhead:
 		_finish_step(Step.WALK)
@@ -120,6 +301,9 @@ func _finish_step(done: Step) -> void:
 func _set_paused(paused: bool) -> void:
 	if get_tree().paused and not paused:
 		settings.save_to_disk()
+	elif paused and not get_tree().paused:
+		hand_drill.digging = false
+		save_game()
 	get_tree().paused = paused
 	hud.show_menu(paused)
 	_update_mouse()

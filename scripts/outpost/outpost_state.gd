@@ -1,0 +1,188 @@
+class_name OutpostState
+extends RefCounted
+## The outpost as plain numbers: what you carry, what is left to dig, what is built
+## and how the machines run. Knows nothing about drawing.
+
+var ore: int = 0
+var plates: int = 0
+## Ore ever loaded into a smelter by hand, and plates ever picked up. Used by the tasks.
+var ore_loaded: int = 0
+var plates_taken: int = 0
+## Hand-diggable ore left in each deposit.
+var deposits: Array[int] = []
+var buildings: Array[BuildingState] = []
+
+var _tuning: Tuning
+var _blueprints: Dictionary[StringName, Blueprint] = {}
+
+
+func _init(tuning: Tuning, deposit_count: int) -> void:
+	_tuning = tuning
+	for blueprint: Blueprint in Blueprint.catalog(tuning):
+		_blueprints[blueprint.kind] = blueprint
+	for i: int in deposit_count:
+		deposits.append(tuning.deposit_ore)
+
+
+func blueprint_of(building: BuildingState) -> Blueprint:
+	return _blueprints[building.kind]
+
+
+func center_of(building: BuildingState) -> Vector2:
+	return blueprint_of(building).center_of(building.square)
+
+
+func count(kind: StringName) -> int:
+	return buildings.reduce(func(total: int, building: BuildingState) -> int: return total + int(building.kind == kind), 0)
+
+
+func can_afford(blueprint: Blueprint) -> bool:
+	return ore >= blueprint.ore and plates >= blueprint.plates
+
+
+func dig(deposit: int) -> bool:
+	if deposits[deposit] <= 0:
+		return false
+	deposits[deposit] -= 1
+	ore += 1
+	return true
+
+
+func add(blueprint: Blueprint, square: Vector2i, turns: int) -> BuildingState:
+	ore -= blueprint.ore
+	plates -= blueprint.plates
+	var building := BuildingState.new()
+	building.kind = blueprint.kind
+	building.square = square
+	building.turns = turns
+	buildings.append(building)
+	link_drills()
+	return building
+
+
+## Takes a building down. Its full price and whatever was inside come back to you.
+func remove(building: BuildingState) -> void:
+	var blueprint := blueprint_of(building)
+	ore += blueprint.ore + building.ore
+	plates += blueprint.plates + building.plates
+	buildings.erase(building)
+	link_drills()
+
+
+## Points every drill at its nearest smelter in reach.
+func link_drills() -> void:
+	for drill: BuildingState in buildings:
+		drill.feeds = null
+		if drill.kind != Blueprint.DRILL:
+			continue
+		var nearest := _tuning.drill_feeds_within
+		for smelter: BuildingState in buildings:
+			if smelter.kind != Blueprint.SMELTER:
+				continue
+			var distance := center_of(drill).distance_to(center_of(smelter))
+			if distance <= nearest:
+				nearest = distance
+				drill.feeds = smelter
+
+
+## How much ore you could put in right now.
+func room_for_ore(smelter: BuildingState) -> int:
+	return mini(ore, _tuning.smelter_holds - smelter.ore)
+
+
+## Empties a machine into your pack, and tops a smelter up with ore. False if nothing moved.
+func use(building: BuildingState) -> bool:
+	var moved := 0
+	if building.kind == Blueprint.SMELTER:
+		moved += building.plates
+		plates += building.plates
+		plates_taken += building.plates
+		building.plates = 0
+		var load_in := room_for_ore(building)
+		building.ore += load_in
+		ore -= load_in
+		ore_loaded += load_in
+		moved += load_in
+	elif building.kind == Blueprint.DRILL:
+		moved += building.ore
+		ore += building.ore
+		building.ore = 0
+	return moved > 0
+
+
+func tick(delta: float) -> void:
+	for building: BuildingState in buildings:
+		match building.kind:
+			Blueprint.DRILL:
+				_run_drill(building, delta)
+			Blueprint.SMELTER:
+				_run_smelter(building, delta)
+
+
+func _run_drill(drill: BuildingState, delta: float) -> void:
+	drill.working = drill.ore < _tuning.drill_holds
+	if drill.working:
+		drill.progress += delta / _tuning.drill_time
+		if drill.progress >= 1.0:
+			drill.progress -= 1.0
+			drill.ore += 1
+	if drill.feeds != null:
+		var moved := mini(drill.ore, _tuning.smelter_holds - drill.feeds.ore)
+		drill.ore -= moved
+		drill.feeds.ore += moved
+
+
+func _run_smelter(smelter: BuildingState, delta: float) -> void:
+	smelter.working = smelter.ore >= _tuning.ore_per_plate and smelter.plates < _tuning.smelter_holds
+	if not smelter.working:
+		smelter.progress = 0.0
+		return
+	smelter.progress += delta / _tuning.smelt_time
+	if smelter.progress >= 1.0:
+		smelter.progress -= 1.0
+		smelter.ore -= _tuning.ore_per_plate
+		smelter.plates += 1
+
+
+func to_save() -> Dictionary:
+	return {
+		"ore": ore,
+		"plates": plates,
+		"ore_loaded": ore_loaded,
+		"plates_taken": plates_taken,
+		"deposits": deposits.duplicate(),
+		"buildings": buildings.map(func(building: BuildingState) -> Dictionary: return building.to_save()),
+	}
+
+
+## Fills this state from a save. Anything missing or strange is skipped.
+func load_save(data: Dictionary) -> void:
+	ore = maxi(0, SaveFile.whole(data, "ore"))
+	plates = maxi(0, SaveFile.whole(data, "plates"))
+	ore_loaded = SaveFile.whole(data, "ore_loaded")
+	plates_taken = SaveFile.whole(data, "plates_taken")
+	var left := SaveFile.numbers(data, "deposits")
+	for i: int in mini(left.size(), deposits.size()):
+		deposits[i] = clampi(int(left[i]), 0, _tuning.deposit_ore)
+	buildings.clear()
+	var saved: Variant = data.get("buildings")
+	if saved is Array:
+		for entry: Variant in saved as Array:
+			if entry is Dictionary:
+				_load_building(entry as Dictionary)
+	link_drills()
+
+
+func _load_building(entry: Dictionary) -> void:
+	var kind := StringName(str(entry.get("kind", "")))
+	var square := SaveFile.numbers(entry, "square")
+	if not _blueprints.has(kind) or square.size() != 2:
+		return
+	var building := BuildingState.new()
+	building.kind = kind
+	building.square = Vector2i(int(square[0]), int(square[1]))
+	building.turns = posmod(SaveFile.whole(entry, "turns"), 4)
+	building.ore = maxi(0, SaveFile.whole(entry, "ore"))
+	building.plates = maxi(0, SaveFile.whole(entry, "plates"))
+	building.progress = clampf(SaveFile.number(entry, "progress"), 0.0, 1.0)
+	buildings.append(building)
