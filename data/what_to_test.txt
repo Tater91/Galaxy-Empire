@@ -3,17 +3,20 @@
 # A line without a dash is a heading. Keep it short enough to fit on one screen.
 
 Drag out walls (key 3, plain wall)
-- Hold left-click and drag. The count and price show before you let go
-- While you hold, tap R to lock a corner, then go a new way
+- Hold left-click and drag. R locks a corner, right-click cancels
 - Start on the last wall of a run: it carries on from there
-- Right-click while you hold: nothing gets built
+- V first, then drag: any angle. Go back to the start to close it
 - Try it on foot and from above
 
-At an angle
-- Press V first, then drag. Each stretch goes any way you point
-- Lock two corners and go back to the start: it closes the shape
+Walls one at a time
+- Click plain walls around a square: the corners form
+- Wall in hand: the wheel picks the shape. Ctrl and the wheel zooms
+
+Gate and repair
+- E on a gate: red lights, it stays shut. E again: opens by itself
+- On foot, hold H at a damaged building. The price shows first
 
 Tell Claude
-- Is R a good key for locking a corner?
-- Did a run stop, or turn, where you didn't expect it?
-- Do the angled corners look right up close?
+- Is R a good key for a corner? Did a run stop or turn wrong?
+- Do the wheel, and Ctrl and the wheel to zoom, feel right?
+- Is the repair price fair?
