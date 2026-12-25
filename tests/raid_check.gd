@@ -231,7 +231,7 @@ func _check_breaker_march() -> void:
 	await _wait(0.1)
 	var smelter := game.outpost.buildings[state.buildings[0]]
 	var wall := _piece(Blueprint.WALL)
-	var way := Vector2(game.raid.side.x - smelter.position.x, game.raid.side.z - smelter.position.z).normalized()
+	var way := _side_with_room(_flat(smelter), wall)
 	var middle := _flat(smelter) + way * 8.0
 	# A line of walls straight across its path.
 	for i: int in range(-3, 4):
@@ -280,6 +280,21 @@ func _check_breaker_march() -> void:
 	await _tap(KEY_G)
 	await _wait(0.1)
 	_check("then you can try again", game.raid.phase == Raid.Phase.COUNTDOWN and game.raid.wave == 0)
+
+
+## Moves the raid to a side where the whole line of walls fits and the turret is out of the way.
+func _side_with_room(from: Vector2, wall: Blueprint) -> Vector2:
+	var turret: BuildingState = game.outpost.state.buildings.filter(func(each: BuildingState) -> bool: return each.kind == Blueprint.TURRET)[0]
+	var turret_way := (game.outpost.state.center_of(turret) - from).normalized()
+	for i: int in 64:
+		var way := Vector2.from_angle(i * TAU / 64.0)
+		var fits := range(-3, 4).all(func(n: int) -> bool: return game.outpost.problem_with_free(wall, from + way * 8.0 + way.orthogonal() * n * 2.0, way.orthogonal().angle()).is_empty())
+		var spot := game.world.on_ground(from.x + way.x * 60.0, from.y + way.y * 60.0)
+		if fits and way.dot(turret_way) < 0.3 and game.world.keep_inside(spot, 20.0).distance_to(spot) < 0.1:
+			game.raid._set_side(spot)
+			return way
+	_check("found a side with room for the walls", false)
+	return Vector2.RIGHT
 
 
 ## Some Scouts leave you alone and shoot turrets and drills.
