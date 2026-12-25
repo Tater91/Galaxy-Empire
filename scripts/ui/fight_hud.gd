@@ -4,6 +4,7 @@ extends Control
 
 const HURT_TIME: float = 1.4
 const ARRIVE_TIME: float = 7.0
+const ENDING_TIME: float = 7.0
 const GOOD := Color(0.45, 1.0, 0.75)
 const BAD := Color(1.0, 0.28, 0.20)
 const BACK := Color(0.05, 0.08, 0.10, 0.72)
@@ -13,6 +14,7 @@ var _player: Player
 var _arms: Arms
 var _fight: Fight
 var _raid: Raid
+var _post: RemnantPost
 var _view: ViewSwitch
 ## Where each recent hit came from, and how long ago.
 var _hurts: Array[Dictionary] = []
@@ -20,14 +22,17 @@ var _since_hit: float = INF
 var _hit_result: Raider.Result = Raider.Result.HIT
 var _since_start: float = INF
 var _flash: float = 0.0
+var _since_ending: float = INF
+var _ending_won: bool = false
 
 
-func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, raid: Raid, view: ViewSwitch) -> void:
+func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, raid: Raid, post: RemnantPost, view: ViewSwitch) -> void:
 	_tuning = tuning
 	_player = player
 	_arms = arms
 	_fight = fight
 	_raid = raid
+	_post = post
 	_view = view
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -36,6 +41,8 @@ func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, raid: Raid,
 		_flash = 1.0)
 	player.woke_up.connect(_hurts.clear)
 	fight.started.connect(func() -> void: _since_start = 0.0)
+	raid.won.connect(_show_ending.bind(true))
+	raid.lost.connect(func(_plates: int) -> void: _show_ending(false))
 	fight.scored.connect(func(result: Raider.Result) -> void:
 		_since_hit = 0.0
 		_hit_result = result)
@@ -46,6 +53,7 @@ func _process(delta: float) -> void:
 		return
 	_since_hit += delta
 	_since_start += delta
+	_since_ending += delta
 	_flash = maxf(0.0, _flash - delta * 2.5)
 	for hurt: Dictionary in _hurts:
 		hurt["age"] += delta
@@ -58,8 +66,10 @@ func _draw() -> void:
 	_draw_edges()
 	_draw_health()
 	_draw_countdown()
+	_draw_ending()
 	if _view.blend <= 0.0 or _view.blend >= 1.0:
 		_draw_breakers()
+		_draw_post()
 	if _player.down:
 		_banner("You're down. You wake up at your base in %d" % ceili(maxf(_player.wakes_in, 0.0)), middle.y - 120.0, INF)
 		return
@@ -77,6 +87,22 @@ func _draw() -> void:
 		_arrow(middle, hurt["from"], Color(BAD, 0.9 * (1.0 - hurt["age"] / HURT_TIME)))
 	_draw_hit_mark(middle)
 	_draw_gun(middle)
+
+
+func _show_ending(won: bool) -> void:
+	_ending_won = won
+	_since_ending = 0.0
+
+
+## Won or lost, too big to miss, in either view.
+func _draw_ending() -> void:
+	if _since_ending > ENDING_TIME:
+		return
+	var y := size.y * 0.36
+	var fade := clampf((ENDING_TIME - _since_ending) / 1.0, 0.0, 1.0)
+	var color := Color(GOOD if _ending_won else BAD, fade)
+	draw_rect(Rect2(0, y - 62, size.x, 84), Color(BACK, BACK.a * fade))
+	draw_string(get_theme_default_font(), Vector2(0, y), "RAID WON" if _ending_won else "RAID LOST", HORIZONTAL_ALIGNMENT_CENTER, size.x, 60, color)
 
 
 ## A bent bar around the crosshair, pointing the way you would have to turn.
@@ -127,6 +153,17 @@ func _draw_breakers() -> void:
 			continue
 		var at := _view.camera.unproject_position(head)
 		_bar(at - Vector2(35, 0), Vector2(70, 7), raider.health / raider.max_health, BAD)
+
+
+## The same over each damaged building of a Remnant outpost.
+func _draw_post() -> void:
+	for part: RemnantPart in _post.parts:
+		var head := part.global_position + Vector3(0, 6.0 if part.kind == RemnantPart.Kind.CORE else 3.6, 0)
+		var far := head.distance_to(_view.camera.global_position) > 70.0
+		if part.health >= part.max_health or far or _view.camera.is_position_behind(head):
+			continue
+		var at := _view.camera.unproject_position(head)
+		_bar(at - Vector2(45, 0), Vector2(90, 7), part.health / part.max_health, BAD)
 
 
 func _draw_health() -> void:

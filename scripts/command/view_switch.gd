@@ -17,6 +17,7 @@ var _player: Player
 var _world: VerathPatch
 var _focus: Vector3
 var _yaw: float = 0.0
+var _tilt: float
 var _zoom: float
 var _held_at: Vector2
 var _zoom_wanted: float
@@ -28,6 +29,7 @@ func setup(tuning: Tuning, settings: Settings, player: Player, world: VerathPatc
 	_player = player
 	_world = world
 	_zoom = tuning.zoom_start
+	_tilt = tuning.overhead_tilt_degrees
 	_zoom_wanted = _zoom
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera = Camera3D.new()
@@ -66,8 +68,12 @@ func stop_turning() -> void:
 	get_viewport().warp_mouse(_held_at)
 
 
+## Sideways turns. Up swoops low, down climbs to look straight down, the same way
+## around as looking up and down on foot.
 func turn(motion: Vector2) -> void:
-	_yaw = wrapf(_yaw - motion.x * Player.LOOK_SCALE * _settings.mouse_sensitivity * _tuning.drag_turn, -PI, PI)
+	var amount := Player.LOOK_SCALE * _settings.mouse_sensitivity * _tuning.drag_turn
+	_yaw = wrapf(_yaw - motion.x * amount, -PI, PI)
+	_tilt = clampf(_tilt + rad_to_deg(motion.y * amount), _tuning.tilt_lowest_degrees, _tuning.tilt_highest_degrees)
 
 
 ## Where on the screen you are aiming: the pointer from above, the middle on foot.
@@ -102,8 +108,13 @@ func _slide(delta: float) -> void:
 
 func _place_camera() -> void:
 	var from := _player.eye_transform()
-	var tilt := Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, -deg_to_rad(_tuning.overhead_tilt_degrees))
+	var tilt := Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, -deg_to_rad(_tilt))
 	var to := Transform3D(tilt, _focus + tilt.z * _zoom)
+	# Ride over hills instead of going through them, still looking at the same spot.
+	var floor_height := _world.height_at(to.origin.x, to.origin.z) + _tuning.camera_clearance
+	if to.origin.y < floor_height:
+		to.origin.y = floor_height
+		to = to.looking_at(_focus, Vector3.UP)
 	var slide := smoothstep(0.0, 1.0, blend)
 	var rise := smoothstep(0.0, 0.85, blend)
 	var spot := from.origin.lerp(to.origin, slide)

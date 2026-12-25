@@ -3,15 +3,18 @@ extends StaticBody3D
 ## A rock full of ore. The orange crystals shrink as you dig them out.
 
 const ORE_COLOR := Color(1.0, 0.52, 0.12)
+const RICH_COLOR := Color(1.0, 0.86, 0.25)
 const ROCK_RADIUS: float = 1.35
 
 var index: int
+var rich: bool = false
 
 var _crystals: MeshInstance3D
 
 
-func setup(new_index: int) -> void:
+func setup(new_index: int, is_rich: bool = false) -> void:
 	index = new_index
+	rich = is_rich
 	collision_layer = VerathPatch.LAYER_SOLID
 	collision_mask = 0
 	var ball := SphereShape3D.new()
@@ -27,11 +30,11 @@ func setup(new_index: int) -> void:
 	rock.ball(Vector3(-0.9, 0.0, -0.6), Vector3(1.5, 1.2, 1.3), stone.lightened(0.06), 0.0, 6)
 	add_child(MeshKit.instance(rock.finish()))
 	var crystals := MeshKit.new()
-	for i: int in 9:
-		var around := i * TAU / 9.0 + 0.3 * (i % 2)
+	for i: int in 14 if rich else 9:
+		var around := i * TAU / (14.0 if rich else 9.0) + 0.3 * (i % 2)
 		var lean := 0.35 + 0.28 * (i % 3)
 		var turn := Basis(Vector3.UP, around) * Basis(Vector3.RIGHT, lean)
-		crystals.post(turn * Vector3(0, 0.95, 0), 0.24, 0.02, 1.1 + 0.25 * (i % 3), ORE_COLOR, 0.45, turn)
+		crystals.post(turn * Vector3(0, 0.95, 0), 0.3 if rich else 0.24, 0.02, (1.6 if rich else 1.1) + 0.25 * (i % 3), RICH_COLOR if rich else ORE_COLOR, 0.8 if rich else 0.45, turn)
 	_crystals = MeshKit.instance(crystals.finish())
 	add_child(_crystals)
 

@@ -8,16 +8,22 @@
 
 **Underground is out** (Scott, 2026-12-25). No tunnels, mines or bases below ground, so the outpost no longer waits on the ground. Drills go on surface deposits. The digging work moves to asteroids in stage 5.
 
-Part 3 is done when a small Remnant outpost stands across the map, its guards leave Scott alone until he comes close or shoots, he can destroy it, and the machines that are left may come after him. The turret trigger, countdown and waves are gone from normal play and stay only behind the G test key.
+Two rich ore rocks stand inside the guards' reach, because Scott wants the better deposits in the dangerous places. More kinds of ore and danger zones come later.
 
-Part 2, Defense, was played by Scott on 2026-12-24 ("things went smooth") and merged. He wants no waves: the world should feel alive, and factions should act for their own reasons.
+Stage 3, part 3, The neighbor, was played by Scott on 2026-12-25 ("the fight was actually fun", above all the guards coming for him when he got close). One Remnant outpost stands across the map, its guards leave him alone until he comes close or shoots, he can destroy it, and the machines that are left come after him. The turret trigger, countdown and waves are gone from normal play and stay only behind the G test key.
 
-Part 1, Guns, was played by Scott on 2026-12-24 ("fighting was smooth") and merged. The rifle was hard to land on Scouts and the launcher too easy, so part 2 brings them closer together.
+Stage 3, part 2, Defense, was played by Scott on 2026-12-24 ("things went smooth") and merged. He wants no waves: the world should feel alive, and factions should act for their own reasons.
+
+Stage 3, part 1, Guns, was played by Scott on 2026-12-24 ("fighting was smooth") and merged. The rifle was hard to land on Scouts and the launcher too easy, so part 2 brings them closer together.
 
 **Changes Scott asked for after playing stage 2** (2026-12-24), built on their own branch on top of part 1 and passing their automatic checks. Not tested in game yet:
 - An ore scanner (C). Ore stays on the surface.
 - Free placing (V) next to the build grid, so pieces can touch and turn any way.
-- The wall preview shows the corner it is about to make.
+- Wall pieces picked by hand (the mouse wheel, or 3 again): straight, corner, T, cross and gate. From above, Ctrl and the wheel zooms while a wall is in hand. On the grid, the last plain wall of a run turns the corner when you carry on beside it, and a wall inside a square stays plain. A gate, or a wall that carries on from another one, never leaves a gap: the piece it meets gets an arm there, so a corner becomes a T (Scott hit that gap on 2026-12-25). R overrides it. Placed freely, a piece joins only the end or side it is aimed at. Old saves turn into the matching pieces.
+- Holding left-click and dragging lays a whole run of plain walls, with its count and price shown before letting go. R locks a corner while dragging. On the grid runs go square; with V on, each stretch goes at any angle, and its walls overlap a little so the ends meet. Right-click cancels.
+- Repairs cost ore for a smelter and plates for everything else, up to half the price of a new one.
+- E on a gate switches it between opening by itself and staying shut, on foot or from above. Red lights mean it stays shut.
+- Moving the mouse up or down with the wheel held in swoops the overhead camera low or lifts it to look straight down.
 - Holding the mouse wheel in turns the overhead camera. Q and E no longer do.
 
 **Done and merged**, both played by Scott on 2026-12-24:

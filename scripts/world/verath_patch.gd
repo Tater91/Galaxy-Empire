@@ -110,6 +110,31 @@ func steer(from: Vector3, direction: Vector3, distance: float, radius: float, th
 	return Vector3(result.x, 0, result.y)
 
 
+## The most open places far from the start, the best one first. The same on every visit.
+## Trees may stand inside the reach given, but never in its middle.
+func open_spots(reach: float) -> Array[Vector3]:
+	var crowding: Dictionary[Vector3, float] = {}
+	for ring: float in [74.0, 78.0, 82.0]:
+		for i: int in 72:
+			var way := Vector2.from_angle(i * TAU / 72.0) * ring
+			var spot := on_ground(way.x, way.y)
+			var score := 0.0
+			for thing: Vector3 in obstacles:
+				var gap := Vector2(thing.x - spot.x, thing.y - spot.z).length()
+				if gap < thing.z + reach * 0.35:
+					score = INF
+				elif gap < reach + 2.0:
+					score += 1.0
+			for side: int in 8:
+				var rim := Vector2.from_angle(side * TAU / 8.0) * reach
+				score += absf(height_at(spot.x + rim.x, spot.z + rim.y) - spot.y) * 0.5
+			if is_finite(score):
+				crowding[spot] = score
+	var result: Array[Vector3] = crowding.keys()
+	result.sort_custom(func(a: Vector3, b: Vector3) -> bool: return crowding[a] < crowding[b])
+	return result
+
+
 ## Removes ferns, mushrooms and loose rocks around a spot so they don't poke through a building.
 func clear_plants(spot: Vector3, reach: float) -> void:
 	for many: MultiMesh in _plants:

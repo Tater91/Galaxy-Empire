@@ -19,6 +19,7 @@
 [ext_resource type="Script" path="res://scripts/ui/scan_hud.gd" id="17"]
 [ext_resource type="Script" path="res://scripts/combat/raid.gd" id="18"]
 [ext_resource type="Script" path="res://scripts/ui/test_list.gd" id="19"]
+[ext_resource type="Script" path="res://scripts/combat/remnant_post.gd" id="20"]
 
 [node name="Game" type="Node3D"]
 script = ExtResource("1")
@@ -56,6 +57,9 @@ script = ExtResource("13")
 
 [node name="Raid" type="Node3D" parent="."]
 script = ExtResource("18")
+
+[node name="RemnantPost" type="Node3D" parent="."]
+script = ExtResource("20")
 
 [node name="Arms" type="Node3D" parent="."]
 script = ExtResource("14")

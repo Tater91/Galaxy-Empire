@@ -10,7 +10,8 @@ const INK := Color(0.92, 0.97, 0.94)
 const PANEL := Color(0.05, 0.08, 0.10, 0.72)
 const FIRST_PERSON_KEYS: String = "WASD walk   |   Shift run   |   Space jump   |   Hold click dig or shoot   |   Q swap tool   |   C scan   |   E use   |   1-5 build   |   X take down   |   H repair   |   G fight   |   Tab camera   |   T tests"
 const OVERHEAD_KEYS: String = "WASD slide   |   Wheel zoom   |   Hold wheel to turn   |   C scan   |   F find yourself   |   Left-click pick   |   Right-click send   |   1-5 build   |   X take down   |   Tab drop in   |   T tests"
-const BUILDING_KEYS: String = "Left-click put it down   |   R turn it   |   V %s   |   Right-click or the same number to stop   |   Tab switch view"
+const BUILDING_KEYS: String = "Left-click put it down   |   R turn it   |   V %s   |   Right-click to stop   |   Tab switch view"
+const DRAGGING_KEYS: String = "Let go to build it   |   R lock a corner here   |   Right-click to cancel"
 const NOTE_TIME: float = 2.5
 
 var _task: Label
@@ -20,14 +21,22 @@ var _dot: ColorRect
 var _menu: Control
 var _settings: Settings
 var _prompt: Label
+## Follows the pointer from above, with the price of the run you are dragging out.
+var _tag: Label
 var _note: Label
 var _note_left: float = 0.0
 var _overhead: bool = false
 var _building: bool = false
 var _free: bool = false
+## The piece in hand can be dragged out into a run.
+var _dragging: bool = false
+var _runs: bool = false
 var _start_over: Button
 var _fight_warning: Label
 var _cards: Dictionary[Blueprint, Label] = {}
+## The row of wall pieces, shown while one of them is picked.
+var _shapes: HBoxContainer
+var _shape_cards: Dictionary[Blueprint, Label] = {}
 
 
 func setup(settings: Settings, blueprints: Array[Blueprint]) -> void:
@@ -40,6 +49,8 @@ func setup(settings: Settings, blueprints: Array[Blueprint]) -> void:
 	_prompt = _words(20, Control.PRESET_CENTER, Vector2(0, 70))
 	_note = _words(20, Control.PRESET_CENTER_TOP, Vector2(0, 92))
 	_note.visible = false
+	_tag = _words(20, Control.PRESET_TOP_LEFT, Vector2.ZERO)
+	_tag.visible = false
 	show_prompt("")
 	_build_cards(blueprints)
 	_dot = ColorRect.new()
@@ -66,14 +77,21 @@ func show_view(overhead: bool) -> void:
 
 
 ## Lights up the piece being placed and grays out what you can't pay for yet.
-func show_choice(chosen: Blueprint, state: OutpostState, free: bool) -> void:
+func show_choice(chosen: Blueprint, state: OutpostState, free: bool, dragging: bool = false) -> void:
+	_dragging = dragging
 	_building = chosen != null
 	_free = free
+	_runs = chosen != null and chosen.kind == Blueprint.WALL
+	_shapes.visible = chosen != null and _shape_cards.has(chosen)
 	_update_keys()
 	for blueprint: Blueprint in _cards:
 		var card := _cards[blueprint]
+		var picked := chosen != null and (chosen == blueprint or chosen in blueprint.shapes)
 		card.modulate.a = 1.0 if state.can_afford(blueprint) else 0.45
-		card.add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.35) if blueprint == chosen else INK)
+		card.add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.35) if picked else INK)
+	for shape: Blueprint in _shape_cards:
+		_shape_cards[shape].modulate.a = 1.0 if state.can_afford(shape) else 0.45
+		_shape_cards[shape].add_theme_color_override(&"font_color", Color(1.0, 0.78, 0.35) if shape == chosen else INK)
 
 
 ## What the thing in front of you does. Empty hides it.
@@ -81,6 +99,16 @@ func show_prompt(text: String) -> void:
 	_prompt.visible = not text.is_empty()
 	if _prompt.text != text:
 		_prompt.text = text
+
+
+## Words beside a spot on the screen. Empty hides them.
+func show_tag(text: String, spot: Vector2) -> void:
+	_tag.visible = not text.is_empty()
+	if _tag.text != text:
+		_tag.text = text
+		_tag.reset_size()
+	var room := _tag.get_viewport_rect().size - _tag.size - Vector2(8, 8)
+	_tag.position = (spot + Vector2(28, 28)).min(room)
 
 
 ## A short message that goes away by itself. Empty clears the last one.
@@ -94,6 +122,12 @@ func show_note(text: String, seconds: float = NOTE_TIME) -> void:
 
 func _update_keys() -> void:
 	var building := BUILDING_KEYS % ("back to the grid" if _free else "place freely")
+	if _dragging:
+		building = DRAGGING_KEYS
+	elif _runs:
+		building = building.replace("put it down", "or drag a run")
+	if _shapes.visible and _overhead and not _dragging:
+		building += "   |   Ctrl + wheel zoom"
 	_keys.text = building if _building else (OVERHEAD_KEYS if _overhead else FIRST_PERSON_KEYS)
 
 
@@ -177,19 +211,35 @@ func _ask_start_over() -> void:
 
 
 func _build_cards(blueprints: Array[Blueprint]) -> void:
+	var row := _card_row(76)
+	_shapes = _card_row(156)
+	for blueprint: Blueprint in blueprints:
+		_cards[blueprint] = _card(row, "%d  %s\n%s" % [_cards.size() + 1, blueprint.title, blueprint.price()])
+		if blueprint.shapes.is_empty():
+			continue
+		_card(_shapes, "Mouse wheel")
+		for shape: Blueprint in blueprint.shapes:
+			var title := "Straight" if shape == blueprint else shape.title
+			_shape_cards[shape] = _card(_shapes, title if shape.plates == blueprint.plates else "%s, %s" % [title, shape.price()])
+
+
+func _card_row(up: float) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override(&"separation", 10)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
-	for blueprint: Blueprint in blueprints:
-		var card := _words(18, Control.PRESET_TOP_LEFT, Vector2.ZERO)
-		card.text = "%d  %s\n%s" % [_cards.size() + 1, blueprint.title, blueprint.price()]
-		card.reparent(row, false)
-		_cards[blueprint] = card
 	row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	row.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	row.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	row.position.y -= 76
+	row.position.y -= up
+	return row
+
+
+func _card(row: HBoxContainer, text: String) -> Label:
+	var card := _words(18, Control.PRESET_TOP_LEFT, Vector2.ZERO)
+	card.text = text
+	card.reparent(row, false)
+	return card
 
 
 func _slider(column: Control, text: String, low: float, high: float, value: float, on_change: Callable) -> void:
