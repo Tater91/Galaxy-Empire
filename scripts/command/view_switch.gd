@@ -105,6 +105,14 @@ func shift(by: Vector3) -> void:
 	camera.global_position += by
 
 
+## Turns the view along with you when you walk over a pole.
+func cross_pole(at_x: float, side: float) -> void:
+	_yaw = wrapf(_yaw + PI, -PI, PI)
+	var spot := Loop.over_pole(Vector2(_focus.x, _focus.z), at_x, side)
+	_focus = Vector3(spot.x, _focus.y, spot.y)
+	_place_camera()
+
+
 func zoom(steps: float) -> void:
 	_zoom_wanted = clampf(_zoom_wanted * (1.0 + steps * _tuning.zoom_step), _tuning.zoom_min, _tuning.zoom_max)
 
@@ -120,7 +128,8 @@ func _process(delta: float) -> void:
 func _slide(delta: float) -> void:
 	var wish := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
 	var step := Basis(Vector3.UP, _yaw) * Vector3(wish.x, 0, wish.y) * _tuning.pan_speed * _zoom * delta
-	var wanted := _world.on_ground(_focus.x + step.x, _focus.z + step.z)
+	# You can't command from above what the storm at a pole hides.
+	var wanted := _world.on_ground(_focus.x + step.x, clampf(_focus.z + step.z, -Loop.ice, Loop.ice))
 	_focus = Vector3(wanted.x, lerpf(_focus.y, wanted.y, 1.0 - exp(-5.0 * delta)), wanted.z)
 
 
@@ -141,6 +150,7 @@ func _place_camera() -> void:
 	camera.global_transform = Transform3D(Basis(facing), spot)
 	if Vector2(spot.x - _world.center.x, spot.z - _world.center.z).length() > GATHER_EVERY:
 		_world.gather(spot)
+	_world.weather(spot.z)
 	camera.fov = lerpf(_tuning.first_person_fov, _tuning.overhead_fov, slide)
 	_player.set_body_visible(blend > 0.12)
 	_world.set_treetop_fade(slide * _tuning.treetop_fade)

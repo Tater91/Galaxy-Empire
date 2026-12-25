@@ -87,7 +87,7 @@ func _heading() -> float:
 
 ## Where a flat spot falls on the map, from its middle. The rim is at 1.
 func place(spot: Vector2) -> Vector2:
-	return Loop.apart(_middle(), spot).rotated(_heading()) / REACH
+	return Loop.route(_middle(), spot).rotated(_heading()) / REACH
 
 
 func _draw_marks() -> void:

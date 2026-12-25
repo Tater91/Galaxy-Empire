@@ -7,7 +7,7 @@ enum Kind { NATURE, ORE, BUILDING, REMNANT }
 
 const EVERYTHING: Array[Kind] = [Kind.NATURE, Kind.ORE, Kind.BUILDING, Kind.REMNANT]
 ## One lap of the planet has to be a whole number of these.
-const CELL: float = 12.0
+const CELL: float = 10.0
 ## Nothing in here is wider than this from its middle.
 const WIDEST: float = 3.0
 
@@ -71,4 +71,4 @@ func _home_cell(cell: Vector2i) -> Vector2i:
 	if Loop.size <= 0.0:
 		return cell
 	var count := roundi(Loop.size / CELL)
-	return Vector2i(posmod(cell.x + count / 2, count), posmod(cell.y + count / 2, count)) - Vector2i.ONE * (count / 2)
+	return Vector2i(posmod(cell.x + count / 2, count) - count / 2, cell.y)

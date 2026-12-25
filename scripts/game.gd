@@ -38,6 +38,8 @@ const WALK_FAR_ENOUGH: float = 8.0
 
 @export var tuning: Tuning
 @export var save_path: String = "user://outpost.json"
+## The number the planet's zones are laid out from. 0 picks a new one for each new game.
+@export var land: int = 0
 
 var step: Step = Step.WALK
 var settings: Settings = Settings.new()
@@ -70,6 +72,10 @@ var facts: MapFacts
 var zone: int = Zones.HOME
 
 var _since_save: float = 0.0
+## For the line about speed in the log.
+var _frames: int = 0
+var _frames_for: float = 0.0
+var _slowest: float = 0.0
 var _repair_sound_in: float = 0.0
 
 
@@ -80,7 +86,8 @@ func _ready() -> void:
 	Controls.register()
 	settings.lift_time = tuning.lift_time
 	settings.load_from_disk()
-	world.build(tuning)
+	_pick_land()
+	world.build(tuning, land)
 	player.setup(tuning, settings)
 	player.position = world.on_ground(0, 12) + Vector3(0, 0.1, 0)
 	player.reset_physics_interpolation()
@@ -89,7 +96,7 @@ func _ready() -> void:
 	drone.reset_physics_interpolation()
 	commander.setup(tuning, view)
 	commander.add_unit(drone)
-	outpost.setup(tuning, world, player)
+	outpost.setup(tuning, world, player, land)
 	builder.setup(tuning, outpost, view)
 	hand_drill.setup(tuning, outpost, view)
 	sounds.setup()
@@ -155,12 +162,27 @@ func _process(delta: float) -> void:
 	hud.show_tag(builder.run.words() if pricing else "", view.aim_point())
 	if get_tree().paused:
 		return
+	_frames += 1
+	_frames_for += delta
+	# Not the first moments, when everything is still loading.
+	if _frames_for > 3.0:
+		_slowest = maxf(_slowest, delta)
 	facts.update(delta)
 	_repair(delta)
 	_travel()
 	_since_save += delta
 	if _since_save >= tuning.autosave_every:
 		save_game()
+
+
+## Leaves the frame rate in the log, so it can be read after playing.
+func _log_speed() -> void:
+	if _frames_for > 0.0:
+		print("Frames: %.0f a second on average over %.0f s, longest %.0f ms" % [_frames / _frames_for, _frames_for, _slowest * 1000.0])
+
+
+func _physics_process(_delta: float) -> void:
+	world.cross_pole(player, view)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -242,11 +264,12 @@ func _travel() -> void:
 			hud.show_note("%s\n%s" % [Zones.name_of(zone), MapFacts.HOLDER_WORDS[facts.holders[zone]]], 4.0)
 	if maxf(absf(player.trip.x), absf(player.trip.y)) >= Loop.size:
 		player.trip = Vector2.ZERO
+		player.trip_turned = false
 		sounds.play(&"found", -8.0)
 		hud.show_note("You walked all the way around Verath", 7.0)
 	var out := view.camera.global_position
-	var laps := Vector3(roundf(out.x / Loop.size), 0, roundf(out.z / Loop.size))
-	if maxf(absf(laps.x), absf(laps.z)) >= COME_BACK_AFTER and not fight.active and not raid.counting():
+	var laps := Vector3(roundf(out.x / Loop.size), 0, 0)
+	if absf(laps.x) >= COME_BACK_AFTER and not fight.active and not raid.counting():
 		come_back(-laps * Loop.size)
 
 
@@ -415,6 +438,7 @@ func _notification(what: int) -> void:
 		_set_paused(true)
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		save_game()
+		_log_speed()
 
 
 ## Writes the outpost to disk. The game keeps running either way. Not during a fight:
@@ -425,8 +449,11 @@ func save_game() -> void:
 		return
 	var result := SaveFile.write(save_path, {
 		"step": Step.keys()[step],
+		"planet": [Loop.size, Loop.pole],
+		"land": land,
 		"player": [Loop.home(player.position).x, player.position.y, Loop.home(player.position).z],
 		"trip": [player.trip.x, player.trip.y],
+		"trip_turned": player.trip_turned,
 		"look": [player.look_yaw, player.look_pitch],
 		"drone": [Loop.home(drone.position).x, Loop.home(drone.position).z],
 		"drone_order": [Loop.home(drone.order_spot).x, Loop.home(drone.order_spot).z] if drone.has_order else [],
@@ -442,10 +469,22 @@ func save_game() -> void:
 		hud.show_note("Could not save the game (%s)" % error_string(result))
 
 
+## A saved game keeps its land. Saves from before that was a choice all get the same one.
+func _pick_land() -> void:
+	var data := SaveFile.read(save_path)
+	if not data.is_empty():
+		land = SaveFile.whole(data, "land") if data.has("land") else tuning.world_seed
+	elif land == 0:
+		land = randi_range(1, 999999)
+
+
 func _load_game() -> void:
 	var data := SaveFile.read(save_path)
 	if data.is_empty():
 		return
+	# The land away from home was laid out differently before the planet became a true globe.
+	var planet := SaveFile.numbers(data, "planet")
+	var same_land := planet.size() == 2 and planet[0] == Loop.size and planet[1] == Loop.pole
 	var step_name := str(data.get("step"))
 	# The task that was here before the Remnant had an outpost.
 	step = Step.NEIGHBOR if step_name == "HOLD" else maxi(0, Step.keys().find(step_name)) as Step
@@ -456,11 +495,14 @@ func _load_game() -> void:
 	var at := SaveFile.numbers(data, "player")
 	if at.size() == 3:
 		var ground := world.on_ground(at[0], at[2])
+		if not same_land:
+			ground = world.clear_spot(Vector3(at[0], 0, clampf(at[2], -Loop.ice, Loop.ice)), Player.RADIUS)
 		player.position = Vector3(ground.x, maxf(at[1], ground.y) + 0.05, ground.z)
 		player.reset_physics_interpolation()
 	var trip := SaveFile.numbers(data, "trip")
 	if trip.size() == 2:
 		player.trip = Vector2(trip[0], trip[1])
+		player.trip_turned = data.get("trip_turned") == true
 	var look := SaveFile.numbers(data, "look")
 	if look.size() == 2:
 		player.look_yaw = look[0]
@@ -471,11 +513,17 @@ func _load_game() -> void:
 		raid.load_save(raid_data as Dictionary)
 	var saved: Variant = data.get("outpost")
 	if saved is Dictionary:
+		if not same_land:
+			# Home's rocks are where they were. The others are new ones.
+			var rocks := SaveFile.numbers(saved as Dictionary, "deposits")
+			(saved as Dictionary)["deposits"] = rocks.slice(0, outpost.home_deposits)
 		outpost.load_save(saved as Dictionary)
 	# After your buildings, so its guards find room around them.
 	for key: String in ["post", "far_post"]:
 		var post_data: Variant = data.get(key)
 		if post_data is Dictionary:
+			if key == "far_post" and not same_land:
+				(post_data as Dictionary).erase("at")
 			(post if key == "post" else far_post).load_save(post_data as Dictionary)
 	# Saves from before there was one, or before there were two, had finished every task.
 	if step == Step.DONE and not post.fallen:
@@ -521,6 +569,7 @@ func _start_over() -> void:
 func _quit() -> void:
 	settings.save_to_disk()
 	save_game()
+	_log_speed()
 	get_tree().quit()
 
 

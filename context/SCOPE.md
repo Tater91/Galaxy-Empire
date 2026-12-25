@@ -4,11 +4,16 @@
 
 4A is done when Scott can walk or sprint all the way around a map about 1.2 km across, split into 9 zones, and come back to where he started without seeing or feeling the seam. It has a basic mini map and a global map that shows the planet as a globe with its zones. The guns and base building from stages 1 to 3 still work on it. Find out whether raiders and drones can chase across the seam, and how many zones can be busy at once.
 
-**4A is built (0.6.0) and passes its automatic checks. Not tested in game yet.** What the checks found:
-- The edge can be hidden. There is no edge: the ground is laid in 80 m tiles, and every tile and machine is kept at the copy nearest to you. Far ground sinks behind the horizon before a tile is moved.
-- Scouts, outpost guards and the Breaker cross it after you, and the drone takes the short way over it. In normal play the outpost guards give up after about 60 m, long before the edge, so the check made them stubborn to try it.
-- All 9 zones can be busy at once, at least with 12 machines each (108 on top of the 12 guards already there): about 10 of the 16.7 milliseconds a step has, on the slow cloud computer, with some peaks over. Not measured on Scott's PC, and zones full of buildings are not measured.
-- Claude's choices, not Scott's: the zone names and what grows in each, a second Remnant outpost in The Old Watch so there is somewhere to go, home shown as his until claiming comes in 4B, and raiders on the maps only once seen or scanned.
+**4A so far.** Scott played 0.6.0 on 2026-12-25: walking all the way around "went smooth" and he reached The Old Watch. He asked for two changes, built in 0.7.0. It passes its automatic checks and is **not tested in game yet**:
+- **A true globe.** On 0.6.0's map his base could show up twice. Now the flat map wraps onto a globe with every place on it once: 1,600 m around and 800 m from pole to pole. It still loops east and west. Walk over a pole and you come down the other side of the globe, half a lap around. In the code that is a half turn of you and everything that moves within 200 m, on bare ice in a storm too thick to see out of. Pictures from just before and just after match but for a few pixels on the edges of the tool in your hand. Raiders and the drone cross too. The ground you walk on is still flat, and nothing can be built on the ice.
+- **Uneven zones.** ("they should be randomized based on terrain and defendable points, along with random resource locations that need defending", which the coordinator read as being about zones.) Borders are crooked, ridges run along them with passes through, and each zone has a flat-topped rise with ore on it. Rich ore lies by the borders. Each new game lays out new land, and a saved game keeps its own. Home's ground and ore are the same in every game.
+
+What the checks found earlier and still holds:
+- The edge can be hidden: ground is laid in 80 m tiles, and every tile and machine is kept at the copy nearest to you.
+- Scouts, guards and the Breaker cross it after you. In normal play the outpost guards give up after about 60 m.
+- In 0.6.0, all 9 zones could be busy at once with 12 machines each: about 10 of the 16.7 milliseconds a step has, on the slow cloud computer, with some peaks over. The game now writes its frame rate to the log when it closes.
+- Claude's choices, not Scott's: the zone names and what grows in each, the second Remnant outpost in The Old Watch, home shown as his until claiming comes in 4B, raiders on the maps only once seen or scanned, the storm at the poles, the planet's size, and the rises.
+- Weak spot: ridges can be walked over, and Scouts fly. They give cover and high ground, but they don't yet force anyone through the passes.
 
 **The shape of the game** (Scott, 2026-12-25): overhead is only for building and orders, all his fighting is in first person, no digging on planets, and a planet that loops, split into zones that you must own to build and mine in. The ground is flat and loops. It is not a real ball.
 

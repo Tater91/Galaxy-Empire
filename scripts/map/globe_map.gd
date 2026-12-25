@@ -1,12 +1,11 @@
 class_name GlobeMap
 extends Control
 ## The whole planet as a globe, with its zones, who holds each one and what is in it.
-## Drag to spin it. The game keeps running behind it.
+## Every place is on it exactly once, as on a real globe. Drag to spin it. The game keeps running behind it.
 
 const BALL: float = 660.0
-## Meters from the middle of the ball to its rim. A little over half a lap, so the zones in the
-## corners stay readable.
-const RIM: float = 700.0
+## How far you can tip a pole toward you, in radians.
+const TIP: float = 1.35
 ## The shader leaves this much room around the ball for its air.
 const AIR: float = 1.12
 
@@ -16,6 +15,7 @@ var _look: ShaderMaterial
 var _marks: Control
 var _ball: ColorRect
 var _rows: Array[Label] = []
+## East and north of the spot that faces you, in radians.
 var _middle: Vector2
 
 
@@ -34,7 +34,6 @@ func setup(facts: MapFacts, player: Player) -> void:
 	_ball.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_look = ShaderMaterial.new()
 	_look.shader = preload("res://scripts/map/globe_map.gdshader")
-	_look.set_shader_parameter(&"rim", RIM)
 	_ball.material = _look
 	add_child(_ball)
 	_ball.set_anchors_preset(Control.PRESET_CENTER)
@@ -62,7 +61,8 @@ func setup(facts: MapFacts, player: Player) -> void:
 
 
 func open() -> void:
-	_middle = Vector2(_player.position.x, _player.position.z)
+	var here := _angles(Vector2(_player.position.x, _player.position.z))
+	_middle = Vector2(here.x, clampf(here.y, -TIP, TIP))
 	_update_words()
 	move_to_front()
 	visible = true
@@ -70,32 +70,42 @@ func open() -> void:
 
 
 func spin(motion: Vector2) -> void:
-	_middle -= motion / (BALL * 0.5) * RIM * 2.0 / PI
+	var turn := motion / (BALL * 0.5)
+	_middle = Vector2(wrapf(_middle.x - turn.x, -PI, PI), clampf(_middle.y + turn.y, -TIP, TIP))
 
 
 func _process(_delta: float) -> void:
 	if not visible:
 		return
-	_middle = Loop.home_flat(_middle)
 	_facts.dress(_look)
-	_look.set_shader_parameter(&"middle", _middle)
+	_look.set_shader_parameter(&"turned", _turned())
 	_marks.queue_redraw()
 
 
 ## Where a spot on the planet falls on the screen. Endless if it is around the back.
 func place(spot: Vector2) -> Vector2:
-	var away := Loop.apart(_middle, spot)
-	var along := away.length() / RIM * PI * 0.5
-	if along > PI * 0.5:
+	var drawn := Loop.on_globe(spot) * _turned()
+	if drawn.z <= 0.0:
 		return Vector2.INF
-	return _ball.position + _ball.size * 0.5 + away.normalized() * sin(along) * BALL * 0.5
+	return _ball.position + _ball.size * 0.5 + Vector2(drawn.x, -drawn.y) * BALL * 0.5
+
+
+## How far east and north a spot is, in radians.
+static func _angles(spot: Vector2) -> Vector2:
+	var home := Loop.home_flat(spot)
+	return Vector2(home.x / Loop.size * TAU, -home.y / Loop.pole * PI * 0.5)
+
+
+## From the globe as drawn to the globe itself.
+func _turned() -> Basis:
+	return Basis(Vector3.UP, _middle.x) * Basis(Vector3.RIGHT, -_middle.y)
 
 
 func _update_words() -> void:
 	var here := Vector2(_player.position.x, _player.position.z)
 	for zone: int in _rows.size():
 		var holder := _facts.holders[zone]
-		var where := "you are here" if Zones.at(here) == zone else "%d m away" % roundi(Loop.apart(here, Zones.middle_of(zone)).length())
+		var where := "you are here" if Zones.at(here) == zone else "%d m away" % roundi(Loop.route(here, Zones.middle_of(zone)).length())
 		_rows[zone].text = "%s   (%s)\n%s.  %s" % [Zones.name_of(zone), where, MapFacts.HOLDER_WORDS[holder], _facts.ore_words(zone)]
 		_rows[zone].add_theme_color_override(&"font_color", MapFacts.HOLDER_COLORS[holder].lerp(Color.WHITE, 0.25))
 
@@ -128,9 +138,11 @@ func _draw_marks() -> void:
 		var color := MapFacts.HOLDER_COLORS[MapFacts.Holder.YOU]
 		_marks.draw_rect(Rect2(base - Vector2(5, 5), Vector2(10, 10)), color)
 		_say("Base", base + Vector2(0, 22), 14, color)
-	var you := place(Vector2(_player.position.x, _player.position.z))
-	if you.is_finite():
-		var way := Vector2.UP.rotated(-_player.look_yaw)
+	var here := Vector2(_player.position.x, _player.position.z)
+	var you := place(here)
+	var ahead := place(here + Vector2.UP.rotated(-_player.look_yaw) * 2.0)
+	if you.is_finite() and ahead.is_finite():
+		var way := you.direction_to(ahead)
 		_marks.draw_colored_polygon([you + way * 13.0, you - way * 8.0 + way.orthogonal() * 8.0, you - way * 3.0, you - way * 8.0 - way.orthogonal() * 8.0], Color.WHITE)
 
 

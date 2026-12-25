@@ -140,4 +140,10 @@ func _pushed(_push: Vector3) -> void:
 
 
 func _flat_to(spot: Vector3) -> Vector2:
-	return Loop.flat(position, spot)
+	return Loop.route_flat(position, spot)
+
+
+## It went over a pole, where everything makes a half turn.
+func turned() -> void:
+	velocity = Vector3(-velocity.x, velocity.y, -velocity.z)
+	_leave_way = -_leave_way

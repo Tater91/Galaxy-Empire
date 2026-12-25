@@ -26,7 +26,7 @@ void fragment() {
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.2;
 	EMISSION = color * COLOR.a * 2.5;
-	FOG = haze(VERTEX);
+	FOG = haze(VERTEX, CAMERA_POSITION_WORLD, INV_VIEW_MATRIX);
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}

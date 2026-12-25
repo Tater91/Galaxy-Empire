@@ -42,9 +42,13 @@ extends Resource
 
 @export_group("Verath")
 @export var world_seed: int = 7
-## Meters all the way around the planet. It has to divide evenly by 3 zones, by the 80 m
-## ground tiles and by the 12 m squares obstacles are sorted into: 1200, 2400 or 3600.
-@export var planet_size: float = 1200.0
+## Meters all the way around the planet. It has to divide evenly by the 80 m ground tiles, and
+## so does the distance from pole to pole.
+@export var planet_size: float = 1600.0
+## Meters from the equator to a pole. A quarter of a lap, as on a real globe.
+@export var planet_pole: float = 400.0
+## Past this far from the equator there is only ice and storm.
+@export var planet_ice: float = 320.0
 ## The ground around home that was there before the planet looped. The plant counts are for it.
 @export var patch_size: float = 240.0
 @export var tree_count: int = 300

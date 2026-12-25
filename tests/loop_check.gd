@@ -53,24 +53,22 @@ func _check_ground() -> void:
 	var worst := 0.0
 	var steepest := 0.0
 	var usual := 0.0
-	for i: int in 1200:
-		var along := i - half + 0.3
-		for across: bool in [true, false]:
-			var spots: Array[Vector2] = []
-			for far: float in [half - 0.01, half + 0.01, -half + 0.01, 100.0, 100.02]:
-				spots.append(Vector2(far, along) if across else Vector2(along, far))
-			var heights := spots.map(func(spot: Vector2) -> float: return world.height_at(spot.x, spot.y))
-			worst = maxf(worst, absf(heights[1] - heights[2]))
-			steepest = maxf(steepest, absf(heights[1] - heights[0]))
-			usual = maxf(usual, absf(heights[4] - heights[3]))
+	for i: int in 800:
+		var along := i - Loop.pole + 0.3
+		var heights: Array[float] = []
+		for far: float in [half - 0.01, half + 0.01, -half + 0.01, 100.0, 100.02]:
+			heights.append(world.height_at(far, along))
+		worst = maxf(worst, absf(heights[1] - heights[2]))
+		steepest = maxf(steepest, absf(heights[1] - heights[0]))
+		usual = maxf(usual, absf(heights[4] - heights[3]))
 	_check("the ground is the same a lap later (%.4f m off)" % worst, worst < 0.001)
 	_check("no step where the edges meet (%.3f m, %.3f elsewhere)" % [steepest, usual], steepest < 0.04)
 	_check("home is as flat as ever, and the rim is gone", world.height_at(0, 12) == 0.0 and world.height_at(118, 0) < 12.0)
 	var bad := 0
 	for i: int in 400:
-		var spot := Vector2(randf_range(-9000, 9000), randf_range(-9000, 9000))
+		var spot := Vector2(randf_range(-9000, 9000), randf_range(-Loop.pole, Loop.pole))
 		var home := Loop.home_flat(spot)
-		if absf(home.x) > half or absf(home.y) > half or Loop.apart(home, spot).length() > 0.01:
+		if absf(home.x) > half or absf(home.y) > Loop.pole or Loop.apart(home, spot).length() > 0.01:
 			bad += 1
 		if game.world.obstacles.around(spot, 20.0).size() != game.world.obstacles.around(home, 20.0).size():
 			bad += 1
@@ -83,7 +81,7 @@ func _covered() -> bool:
 	var here := game.player.position
 	for tile: VerathPatch.Tile in world._tiles.values():
 		var away := tile.position + Vector3(VerathPatch.TILE, 0, VerathPatch.TILE) * 0.5 - here
-		if maxf(absf(away.x), absf(away.z)) > half + VerathPatch.LOOP_SLACK + ViewSwitch.GATHER_EVERY + 2.0:
+		if absf(away.x) > half + VerathPatch.LOOP_SLACK + ViewSwitch.GATHER_EVERY + 2.0:
 			return false
 	return true
 
@@ -92,6 +90,7 @@ func _covered() -> bool:
 func _check_lap(way: Vector2) -> void:
 	_stand(Vector2(0, 14))
 	game.player.trip = Vector2.ZERO
+	game.player.trip_turned = false
 	await _wait(0.2)
 	_speed_up(10.0)
 	var keys: Array[Key] = [KEY_W, KEY_SHIFT]
@@ -104,12 +103,18 @@ func _check_lap(way: Vector2) -> void:
 	var longest_fall := 0
 	var gaps := 0
 	var ticks := 0
+	var crossed := 0
+	var aside_until := 0
+	var mark := Vector2.ONE * 100.0
 	var zones: Dictionary[String, bool] = {}
-	while ticks < 60 * 260:
+	while ticks < 60 * 300:
 		await physics_frame
 		ticks += 1
 		var here := game.player.position
-		biggest = maxf(biggest, here.distance_to(before))
+		if here.distance_to(before) > 100.0:
+			crossed += 1
+		else:
+			biggest = maxf(biggest, here.distance_to(before))
 		before = here
 		in_air = 0 if game.player.is_on_floor() else in_air + 1
 		longest_fall = maxi(longest_fall, in_air)
@@ -117,8 +122,17 @@ func _check_lap(way: Vector2) -> void:
 		if ticks % 60 == 0 and not _covered():
 			gaps += 1
 		# Back toward the line, so it ends where it began.
-		var drift := Loop.flat(start, here).dot(way.orthogonal())
+		var drift := game.player.trip.dot(way.orthogonal())
 		var wish := (way - way.orthogonal() * clampf(drift * 0.05, -0.5, 0.5)).normalized()
+		# Wedged between two trees: step aside for a moment, as anyone would.
+		if ticks % 60 == 0:
+			if game.player.trip.distance_to(mark) < 2.0:
+				aside_until = ticks + 50
+			mark = game.player.trip
+		if ticks < aside_until:
+			wish = (way.orthogonal() - way * 0.5).normalized()
+		if game.player.trip_turned:
+			wish = -wish
 		var steered := game.world.steer(here, Vector3(wish.x, 0, wish.y), 6.0, Player.RADIUS + 0.5)
 		game.player.look_yaw = atan2(-steered.x, -steered.z)
 		game.player.health = game.tuning.player_health
@@ -128,9 +142,8 @@ func _check_lap(way: Vector2) -> void:
 		_press(key, false)
 	_speed_up(1.0)
 	await _wait(0.2)
-	var gone := (game.player.position - start).length()
 	_check("a full lap %s takes %.0f s of sprinting, through %d zones" % ["east" if way.x != 0.0 else "north", ticks / 60.0, zones.size()], game.hud._note.text.contains("all the way around") and zones.size() >= 3)
-	_check("it ends where it began (%.1f m off)" % Loop.flat(start, game.player.position).length(), gone > 1100.0 and Loop.flat(start, game.player.position).length() < 12.0)
+	_check("it ends where it began (%.1f m off)" % Loop.flat(start, game.player.position).length(), crossed == (0 if way.x != 0.0 else 2) and Loop.flat(start, game.player.position).length() < 12.0)
 	_check("no jump on the way (longest step %.2f m, off the ground %.2f s)" % [biggest, longest_fall / 60.0], biggest < 0.35 and longest_fall < 45)
 	_check("the ground was always there ahead", gaps == 0)
 	game.hud.show_note("", 0.0)
@@ -157,7 +170,8 @@ func _run_away(way: Vector2, meters: float, pace: float, pack: Array[Raider]) ->
 		await physics_frame
 		var step := pace / 60.0
 		gone += step
-		var spot := game.world.on_ground(game.player.position.x + way.x * step, game.player.position.z + way.y * step)
+		var steered := game.world.steer(game.player.position, Vector3(way.x, 0, way.y), 6.0, Player.RADIUS + 0.5) * step
+		var spot := game.world.on_ground(game.player.position.x + steered.x, game.player.position.z + steered.z)
 		game.player.position = spot + Vector3(0, 0.05, 0)
 		game.player.velocity = Vector3.ZERO
 		game.player.health = game.tuning.player_health
@@ -220,7 +234,7 @@ func _check_scouts_chase() -> void:
 func _check_guards_chase() -> void:
 	var post := game.far_post
 	var center := Vector2(post.position.x, post.position.z)
-	_check("the far outpost stands in %s" % Zones.name_of(Zones.at(center)), post.standing and Zones.at(center) == Zones.REMNANT and post.guards.size() == 6)
+	_check("the far outpost stands in %s" % Zones.name_of(Zones.at(center)), post.standing and Zones.at(center) == Zones.REMNANT and center.distance_to(Zones.rises[Zones.REMNANT]) < 1.0 and post.guards.size() == 6)
 	var give_up := game.tuning.post_chase_within
 	game.tuning.post_chase_within = half
 	_stand(center + Vector2(17, 0))
@@ -229,7 +243,7 @@ func _check_guards_chase() -> void:
 	var scouts: Array[Raider] = post.guards.filter(func(each: Raider) -> bool: return each is Scout)
 	_speed_up(5.0)
 	var to_edge := half - Loop.home_flat(center).x
-	var result: Dictionary = await _run_away(Vector2.RIGHT, to_edge + 60.0, 5.5, scouts)
+	var result: Dictionary = await _run_away(Vector2.RIGHT, maxf(to_edge + 60.0, 200.0), 5.5, scouts)
 	_check("its Scouts follow you over the edge, %.0f m from home, shooting (%d shots)" % [scouts[0]._flat_to(scouts[0].home).length(), result["shots"]], _all_over(scouts) and result["shots"] > 10)
 	game.tuning.post_chase_within = give_up
 	var waited := 0.0

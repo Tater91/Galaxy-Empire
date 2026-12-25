@@ -18,8 +18,11 @@ var in_control: bool = true
 var look_yaw: float = 0.0
 var look_pitch: float = 0.0
 var walked: float = 0.0
-## How far you have come each way since the last full lap of the planet.
+## How far you have come each way since the last full lap of the planet, as if you had not
+## been turned around at the poles.
 var trip: Vector2 = Vector2.ZERO
+## True after going over one pole and not yet another.
+var trip_turned: bool = false
 var health: float
 ## Knocked out, waiting to wake up at the base.
 var down: bool = false
@@ -59,8 +62,10 @@ func setup(tuning: Tuning, settings: Settings) -> void:
 
 func eye_transform() -> Transform3D:
 	var facing := Basis(Vector3.UP, look_yaw) * Basis(Vector3.RIGHT, look_pitch)
-	# Right after a move by whole laps the engine still hands out the old place for a frame.
-	var here := Loop.near(get_global_transform_interpolated().origin, position)
+	# Right after a move around the planet the engine still hands out the old place for a frame.
+	var here := get_global_transform_interpolated().origin
+	if here.distance_squared_to(position) > 25.0:
+		here = position
 	return Transform3D(facing, here + Vector3(0, _eye, 0))
 
 
@@ -94,6 +99,7 @@ func wake_at(spot: Vector3) -> void:
 	_since_hurt = INF
 	velocity = Vector3.ZERO
 	trip = Vector2.ZERO
+	trip_turned = false
 	position = spot + Vector3(0, 0.1, 0)
 	_model.rotation.x = 0.0
 	_model.position.y = 0.0
@@ -130,7 +136,16 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	var gone := Vector2(global_position.x - before.x, global_position.z - before.z)
 	walked += gone.length()
-	trip += gone
+	trip += -gone if trip_turned else gone
+
+
+## You went over a pole, where everything makes a half turn.
+func turned() -> void:
+	look_yaw = wrapf(look_yaw + PI, -PI, PI)
+	velocity = Vector3(-velocity.x, velocity.y, -velocity.z)
+	trip_turned = not trip_turned
+	_model.rotation.y = look_yaw
+	rotation.y = 0.0
 
 
 func _mend(delta: float) -> void:

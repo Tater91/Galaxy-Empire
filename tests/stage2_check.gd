@@ -39,6 +39,7 @@ func _start() -> void:
 		game.free()
 	game = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Game
 	game.save_path = SAVE
+	game.land = 7
 	root.add_child(game)
 	current_scene = game
 	await _wait(0.4)

@@ -2,24 +2,20 @@
 # Update it with every build. Lines starting with # are not shown.
 # A line without a dash is a heading. Keep it short enough to fit on one screen.
 
-The looping planet (new)
-- Pick a direction and sprint. About 2 and a half minutes brings you back to your base
-- Did you ever see or feel where the map loops? A jump, a line, things popping up?
-- Far from home, go overhead (Tab) and back
+A real globe (new)
+- M, then drag to spin it. Is your base on it only once?
+- Sprint north over the ice and through the storm at the pole
+- Did anything jump? Does the globe show you where you are?
+- Keep going the same way. About 3 minutes in all gets you home
+- By the ice, call Scouts (G) and run over the pole. Do they follow?
 
-The maps (new)
-- Can you find your base with the mini map?
-- Guards show on the mini map only once you look at them or scan (C)
-- M opens and closes the globe. Drag to spin it
-
-The Old Watch (new)
-- A second Remnant outpost. Find it on the globe, then walk there
-- Do its guards come after you? Destroy its core
+New land and zones (new)
+- Zones are uneven, with ridges between them. Look for a pass
+- Each has a flat-topped rise. Would you build a base there?
 
 Still working?
 - Your base is all there. Build, drill, smelt and shoot like before
-- Put a gate on each side of a corner. Any gap left?
 
 Tell Claude
-- Is it too much walking? Too big, too small?
-- Do the zones look different enough?
+- Good places to defend? Too steep anywhere? Did you get stuck?
+- Is the planet too big, too small, or about right?

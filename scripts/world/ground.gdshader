@@ -8,5 +8,5 @@ void vertex() {
 void fragment() {
 	ALBEDO = pow(COLOR.rgb, vec3(2.2));
 	ROUGHNESS = 0.95;
-	FOG = haze(VERTEX);
+	FOG = haze(VERTEX, CAMERA_POSITION_WORLD, INV_VIEW_MATRIX);
 }

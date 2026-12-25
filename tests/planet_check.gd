@@ -19,7 +19,7 @@ func _run() -> void:
 	_clear_saves()
 	await _start()
 	half = game.world.half_size
-	_check_zones()
+	await _check_zones()
 	await _check_building()
 	await _check_turret()
 	await _check_noticing()
@@ -36,11 +36,26 @@ func _clear_saves() -> void:
 
 
 func _check_zones() -> void:
-	_check("nine zones, home in the middle", Zones.ALL.size() == 9 and Zones.at(Vector2.ZERO) == Zones.HOME and Zones.width() == 400.0)
-	var right := true
-	for zone: int in 9:
-		right = right and Zones.at(Zones.middle_of(zone)) == zone and Zones.at(Zones.middle_of(zone) + Vector2(Loop.size, -Loop.size)) == zone
-	_check("each one is where the map says, any number of laps away", right)
+	_check("nine zones, home in the middle", Zones.ALL.size() == 9 and Zones.at(Vector2.ZERO) == Zones.HOME)
+	var home_first := game.outpost.deposits.slice(0, game.outpost.home_deposits).map(func(each: Deposit) -> Vector3: return each.position)
+	var home_ground := _home_heights()
+	var middles := Zones.middles.duplicate()
+	for land: int in [7, 1, 2, 3, 4, 5]:
+		Zones.lay_out(land)
+		var right := true
+		for zone: int in 9:
+			right = right and Zones.at(Zones.middle_of(zone)) == zone and Zones.at(Zones.middle_of(zone) + Vector2(Loop.size, 0)) == zone and Zones.at(Zones.rises[zone]) == zone
+		if not right:
+			print("      a zone is not where it should be: ", range(9).map(func(zone: int) -> Vector2i: return Vector2i(Zones.at(Zones.middle_of(zone)), Zones.at(Zones.rises[zone]))))
+		var near_home := range(72).all(func(i: int) -> bool: return Zones.at(Vector2.from_angle(i * TAU / 72.0) * 110.0) == Zones.HOME)
+		var sizes: Array[int] = []
+		sizes.resize(9)
+		for x: int in 80:
+			for z: int in 32:
+				sizes[Zones.at(Vector2(x * 20 - 790, z * 20 - 310))] += 1
+		_check("land %d: zones of %.0f to %.0f thousand square meters, home around your base" % [land, sizes.min() * 0.4, sizes.max() * 0.4], right and near_home and sizes.min() * 0.4 > 35.0 and sizes.max() > sizes.min() * 1.3)
+	Zones.lay_out(7)
+	_check("the same land comes out the same", Zones.middles == middles)
 	var short := PackedStringArray()
 	for zone: int in 9:
 		var wanted: int = Zones.ALL[zone]["ore"] + Zones.ALL[zone]["rich"]
@@ -49,10 +64,46 @@ func _check_zones() -> void:
 			short.append(Zones.name_of(zone))
 	_check("every zone has its ore %s" % short, short.is_empty())
 	var smooth := 0.0
-	for i: int in 2400:
+	for i: int in 3200:
 		var x := i * 0.5 - half
 		smooth = maxf(smooth, absf(Zones.mix(&"hills", Vector2(x, 210)) - Zones.mix(&"hills", Vector2(x + 0.5, 210))))
-	_check("zones blend into each other", smooth < 0.05 and is_equal_approx(Zones.mix(&"hills", Vector2(100, -100)), 1.0))
+	_check("zones blend into each other", smooth < 0.05 and is_equal_approx(Zones.mix(&"hills", Vector2(60, -60)), 1.0))
+	var flat := true
+	for zone: int in 9:
+		for i: int in 40:
+			var rise := Zones.rises[zone]
+			var spot := rise + Vector2.from_angle(i) * 18.0
+			flat = flat and (zone == Zones.HOME or absf(game.world.height_at(spot.x, spot.y) - game.world.height_at(rise.x, rise.y)) < 0.05)
+	_check("each has a flat top to build on", flat)
+	# Another new game: other land, same home.
+	game.free()
+	game = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Game
+	game.save_path = "user://planet_check_other.json"
+	SaveFile.set_aside(game.save_path)
+	root.add_child(game)
+	current_scene = game
+	await _wait(0.3)
+	var land := game.land
+	_check("a new game gets land of its own (number %d)" % land, land != 7 and land != 0 and Zones.middles != middles)
+	_check("home and its ore stay the same", _home_heights() == home_ground and game.outpost.deposits.slice(0, game.outpost.home_deposits).map(func(each: Deposit) -> Vector3: return each.position) == home_first)
+	game.save_game()
+	var there := Zones.middles.duplicate()
+	game.free()
+	game = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Game
+	game.save_path = "user://planet_check_other.json"
+	root.add_child(game)
+	current_scene = game
+	await _wait(0.3)
+	_check("and keeps it when you come back", game.land == land and Zones.middles == there)
+	await _start()
+
+
+func _home_heights() -> PackedFloat32Array:
+	var result: PackedFloat32Array = []
+	for x: int in range(-70, 71, 2):
+		for z: int in range(-70, 71, 2):
+			result.append(game.world.height_at(x, z))
+	return result
 
 
 func _piece(kind: StringName) -> Blueprint:
@@ -170,7 +221,7 @@ func _check_maps() -> void:
 	_check("M opens the globe", game.globe.visible and game.step == Game.Step.FAR)
 	var middle := game.globe.place(Vector2(0, 14))
 	var east := game.globe.place(Vector2(300, 14))
-	_check("you are in the middle of it, east is right", east.x > middle.x + 100.0 and absf(east.y - middle.y) < 1.0)
+	_check("you are in the middle of it, east is right", east.x > middle.x + 100.0 and absf(east.y - middle.y) < 12.0)
 	await _wait(0.1)
 	await _shot("1_globe")
 	_check("its words fit on the screen", game.globe._rows.all(func(row: Label) -> bool: return root.get_visible_rect().encloses(row.get_global_rect())))
@@ -185,7 +236,7 @@ func _check_maps() -> void:
 	await _wait(0.2)
 	_button(MOUSE_BUTTON_LEFT, Vector2(900, 450), false)
 	await _wait(0.1)
-	_check("dragging spins it all the way around", game.globe._middle.distance_to(turn) > 20.0 and absf(game.globe._middle.x) <= half and game.player.look_yaw == 0.0)
+	_check("dragging spins it all the way around", game.globe._middle.distance_to(turn) > 0.02 and absf(game.globe._middle.x) <= PI and game.player.look_yaw == 0.0)
 	_check("and digs nothing", not game.hand_drill.digging and not game.arms.firing)
 	await _tap(KEY_ESCAPE)
 	_check("Esc closes it without pausing", not game.globe.visible and not paused)
@@ -230,7 +281,8 @@ func _check_old_save() -> void:
 	_check("no tree has grown into any of them", sunk.is_empty())
 	_check("ore, plates and dug rocks too", state.ore == saved["ore"] and state.plates >= int(saved["plates"]) and range(18).all(func(i: int) -> bool: return state.deposits[i] == int(saved["deposits"][i])))
 	_check("you stand where you stood", Loop.flat(game.player.position, Vector3(data["player"][0], 0, data["player"][2])).length() < 0.2)
-	_check("the outpost you beat stays beaten, and there is a new one to find", game.post.fallen and not game.post.standing and game.far_post.standing)
-	_check("the task sends you to the globe", game.step == Game.Step.GLOBE)
+	var beat_both: bool = data.get("far_post", {}).get("fallen", false)
+	_check("an outpost you beat stays beaten", game.post.fallen and not game.post.standing and game.far_post.standing != beat_both)
+	_check("the task fits what is left to do", game.step == (Game.Step.DONE if beat_both else Game.Step.GLOBE))
 	_check("nothing is after you", not game.fight.active)
 	await _shot("2_old_save")

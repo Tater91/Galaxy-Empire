@@ -13,6 +13,8 @@ const WALL_JOIN: float = 0.3
 var state: OutpostState
 var blueprints: Array[Blueprint] = []
 var deposits: Array[Deposit] = []
+## How many of them are around home. Those come first.
+var home_deposits: int = 0
 var buildings: Dictionary[BuildingState, Building] = {}
 
 var _tuning: Tuning
@@ -25,14 +27,15 @@ var _from_above: bool = false
 var _previewed: Dictionary[BuildingState, Array] = {}
 
 
-func setup(tuning: Tuning, world: VerathPatch, player: Player) -> void:
+func setup(tuning: Tuning, world: VerathPatch, player: Player, land: int) -> void:
 	_tuning = tuning
 	_world = world
 	_player = player
 	blueprints = Blueprint.catalog(tuning)
 	_place_deposits()
 	_place_rich_deposits(_world.post_spots(false))
-	_place_zone_deposits()
+	home_deposits = deposits.size()
+	_place_zone_deposits(land)
 	_place_rich_deposits(_world.post_spots(true))
 	var sizes: Array[int] = []
 	for deposit: Deposit in deposits:
@@ -85,6 +88,8 @@ func _problem(blueprint: Blueprint, boxes: Array[Footprint], taken: bool) -> Str
 	if taken:
 		return "Something is already built here"
 	for box: Footprint in boxes:
+		if absf(box.center.y) > Loop.ice:
+			return "Nothing holds in the ice at the pole"
 		var on_deposit := _deposit_touching(box)
 		if blueprint.kind == Blueprint.DRILL:
 			if on_deposit == null or Loop.apart(_flat(on_deposit), box.center).length() > TOUCHING:
@@ -486,22 +491,28 @@ func _place_rich_deposits(spots: Array[Vector3]) -> void:
 				_add_deposit(spot, true)
 
 
-## What the other eight zones hold. These come after home's, so older saves keep their numbers.
-func _place_zone_deposits() -> void:
+## What the other eight zones hold, in new places each game. A couple of rocks lie on the
+## rise, easy to hold. Rich ones lie out by the border, where anyone can get at them. These come
+## after home's, so older saves keep their numbers.
+func _place_zone_deposits(land: int) -> void:
 	var random := RandomNumberGenerator.new()
-	random.seed = _tuning.world_seed + 3
-	var reach := Zones.width() * 0.5 - 20.0
+	random.seed = land + 3
 	for zone: int in Zones.ALL.size():
 		var rich: int = Zones.ALL[zone]["rich"]
 		var wanted: int = Zones.ALL[zone]["ore"] + rich
 		var placed_here := 0
-		for attempt: int in wanted * 60:
+		for attempt: int in wanted * 200:
 			if placed_here >= wanted:
 				break
-			var away := Vector2(random.randf_range(-reach, reach), random.randf_range(-reach, reach))
-			var spot := ((Zones.middle_of(zone) + away) / Blueprint.GRID).round() * Blueprint.GRID
+			var is_rich := placed_here < rich
+			var on_rise := not is_rich and placed_here < rich + 2 and zone != Zones.REMNANT and attempt < 150
+			var away := Vector2.from_angle(random.randf() * TAU) * (random.randf_range(8.0, 19.0) if on_rise else sqrt(random.randf()) * 220.0)
+			var spot := ((Zones.rises[zone] + away) / Blueprint.GRID).round() * Blueprint.GRID
+			var border := Zones.to_border(spot)
+			if Zones.at(spot) != zone or border < 14.0 or is_rich and border > 34.0:
+				continue
 			if _good_deposit_spot(spot):
-				_add_deposit(spot, placed_here < rich)
+				_add_deposit(Loop.home_flat(spot), is_rich)
 				placed_here += 1
 
 
@@ -516,6 +527,8 @@ func _add_deposit(spot: Vector2, rich: bool) -> void:
 
 
 func _good_deposit_spot(spot: Vector2) -> bool:
+	if absf(spot.y) > Loop.ice - 15.0:
+		return false
 	if spot.distance_to(_flat(_player)) < 8.0 or _drop_under(Footprint.new(spot, Vector2.ONE * 4.0)) > _tuning.steepest_drop:
 		return false
 	for deposit: Deposit in deposits:

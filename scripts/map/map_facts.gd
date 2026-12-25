@@ -12,12 +12,16 @@ const HOLDER_COLORS: Dictionary[Holder, Color] = {
 }
 ## Meters of ground for each dot of the ground picture.
 const DOT: float = 5.0
+## As far from a border as the maps need to know. The same as in planet_map.gdshaderinc.
+const BORDER: float = 50.0
 const LOOK_EVERY: float = 0.2
 ## You notice a quiet machine if it is this close, near the middle of your view, and in the open.
 const NOTICE_WITHIN: float = 75.0
 const NOTICE_VIEW: float = 0.72
 
 var ground: ImageTexture
+var _zones: ImageTexture
+var _borders: ImageTexture
 var holders: Array[Holder] = []
 var posts: Array[RemnantPost] = []
 
@@ -90,7 +94,9 @@ func ore_words(zone: int) -> String:
 ## Dresses up a map's shader with what never changes and with who holds what.
 func dress(look: ShaderMaterial) -> void:
 	look.set_shader_parameter(&"ground", ground)
-	look.set_shader_parameter(&"lap", Loop.size)
+	look.set_shader_parameter(&"zones", _zones)
+	look.set_shader_parameter(&"borders", _borders)
+	look.set_shader_parameter(&"planet", Vector2(Loop.size, Loop.pole * 2.0))
 	var tints: Array[Color] = []
 	for holder: Holder in holders:
 		tints.append(Color(HOLDER_COLORS[holder], 0.0 if holder == Holder.NOBODY else 0.26))
@@ -123,15 +129,21 @@ func _notice() -> void:
 
 
 func _picture() -> void:
-	var dots := roundi(Loop.size / DOT)
-	var image := Image.create_empty(dots, dots, false, Image.FORMAT_RGB8)
-	for z: int in dots:
-		for x: int in dots:
-			var spot := Vector2(x, z) * DOT - Vector2.ONE * Loop.size * 0.5
+	var dots := Vector2i((Vector2(Loop.size, Loop.pole * 2.0) / DOT).round())
+	var image := Image.create_empty(dots.x, dots.y, false, Image.FORMAT_RGB8)
+	var zones := Image.create_empty(dots.x, dots.y, false, Image.FORMAT_R8)
+	var borders := Image.create_empty(dots.x, dots.y, false, Image.FORMAT_R8)
+	for z: int in dots.y:
+		for x: int in dots.x:
+			var spot := Vector2(x, z) * DOT - Vector2(Loop.size * 0.5, Loop.pole)
+			zones.set_pixel(x, z, Color(Zones.at(spot) / 255.0, 0, 0))
+			borders.set_pixel(x, z, Color(clampf(Zones.to_border(spot) / BORDER, 0.0, 1.0), 0, 0))
 			# Mostly the zone's own color, so they can be told apart. Woods make it darker.
 			var tone := VerathPatch.GREEN.lerp(VerathPatch.PURPLE_DARK, Zones.mix(&"violet", spot)) * (1.35 - Zones.mix(&"trees", spot) * 0.3)
-			var color := _world.color_at(spot.x, spot.y).lerp(tone, 0.72)
+			var color := _world.color_at(spot.x, spot.y).lerp(tone, 0.72 * (1.0 - smoothstep(Loop.ice - 45.0, Loop.ice, absf(spot.y))))
 			# Lit from one side, so the hills can be made out.
 			var slope := _world.height_at(spot.x, spot.y) - _world.height_at(spot.x + DOT, spot.y + DOT)
 			image.set_pixel(x, z, (color * clampf(1.45 - slope * 0.22, 0.7, 2.2)).clamp())
 	ground = ImageTexture.create_from_image(image)
+	_zones = ImageTexture.create_from_image(zones)
+	_borders = ImageTexture.create_from_image(borders)

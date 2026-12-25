@@ -44,3 +44,8 @@ func _physics_process(delta: float) -> void:
 func _face() -> void:
 	if absf(_velocity.normalized().y) < 0.99:
 		look_at_from_position(position, position + _velocity)
+
+
+## It went over a pole, where everything makes a half turn.
+func turned() -> void:
+	_velocity = Vector3(-_velocity.x, _velocity.y, -_velocity.z)

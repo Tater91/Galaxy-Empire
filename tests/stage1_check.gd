@@ -20,6 +20,7 @@ func _run() -> void:
 	game = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Game
 	game.save_path = "user://stage1_check.json"
 	SaveFile.set_aside(game.save_path)
+	game.land = 7
 	root.size = Vector2i(1600, 900)
 	root.add_child(game)
 	await _wait(0.6)

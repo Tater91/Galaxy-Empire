@@ -104,7 +104,7 @@ func core() -> RemnantPart:
 func _physics_process(delta: float) -> void:
 	if not standing:
 		return
-	var away := Loop.flat(position, _player.position).length()
+	var away := Loop.route_flat(position, _player.position).length()
 	if away < _tuning.post_seen_within and not _was_near:
 		_was_near = true
 		found = true
