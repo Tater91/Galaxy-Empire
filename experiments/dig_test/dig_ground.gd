@@ -27,6 +27,10 @@ var terrain: VoxelLodTerrain
 ## Ore pockets as x, y, z and radius.
 var pockets: Array[Vector4] = []
 var size: float
+## Sharp outside corners for square cuts.
+var corners: SharpCorners = SharpCorners.new()
+## Cubic meters the last change took out. Below zero if it put ground back.
+var moved: float = 0.0
 
 var _tool: VoxelTool
 var _hills: ZN_FastNoiseLite
@@ -34,6 +38,7 @@ var _look: ShaderMaterial
 var _unpaid: float = 0.0
 var _pieces: int = 0
 var _still_for: float = 0.0
+var _save_path: String
 
 
 func build(new_size: float, world_seed: int, save_path: String) -> void:
@@ -69,6 +74,16 @@ func build(new_size: float, world_seed: int, save_path: String) -> void:
 	terrain.threaded_update_enabled = true
 	terrain.material = _look
 	add_child(terrain)
+	var corner_look := ShaderMaterial.new()
+	corner_look.shader = preload("res://corner.gdshader")
+	corner_look.set_shader_parameter(&"pockets", pockets)
+	corner_look.set_shader_parameter(&"pocket_count", pockets.size())
+	corners.name = "SharpCorners"
+	corners.setup(grain, corner_look)
+	add_child(corners)
+	_save_path = save_path
+	if FileAccess.file_exists(_corner_path()):
+		corners.restore(FileAccess.open(_corner_path(), FileAccess.READ).get_var())
 	if not save_path.is_empty():
 		var stream := VoxelStreamSQLite.new()
 		stream.database_path = save_path
@@ -139,21 +154,95 @@ func _can_edit(area: AABB) -> bool:
 	return _tool.is_area_editable(AABB(area.position / grain, area.size / grain).grow(3.0))
 
 
-## Digs a ball out of the ground. Returns the whole ore that came loose.
-func dig(spot: Vector3, radius: float) -> int:
+## Digs a ball out of the ground. Returns the whole ore that came loose. Nothing below `keep_under`
+## is touched, which gives a tunnel a flat floor.
+func dig(spot: Vector3, radius: float, keep_under: float = -INF) -> int:
 	if not can_edit(spot, radius):
 		return 0
 	var near := _pockets_near(spot, radius)
 	var before := _solid_ore(spot, radius, near)
-	_tool.mode = VoxelTool.MODE_REMOVE
-	_tool.do_sphere(spot / grain, radius / grain)
+	_ball(spot, radius, VoxelTool.MODE_REMOVE, keep_under)
 	return _pay(before - _solid_ore(spot, radius, near))
 
 
 func raise(spot: Vector3, radius: float) -> void:
 	if can_edit(spot, radius):
-		_tool.mode = VoxelTool.MODE_ADD
-		_tool.do_sphere(spot / grain, radius / grain)
+		_ball(spot, radius, VoxelTool.MODE_ADD)
+
+
+func _ball(spot: Vector3, radius: float, mode: int, keep_under: float = -INF) -> void:
+	var corner := Vector3i(((spot - Vector3.ONE * radius) / grain).floor()) - Vector3i.ONE * 3
+	var count := Vector3i.ONE * (ceili(radius * 2.0 / grain) + 7)
+	var old := _copy(corner, count)
+	var solid := _solid_grains(old)
+	_tool.mode = mode
+	_tool.do_sphere(spot / grain, radius / grain)
+	var piece := _copy(corner, count)
+	var kept := keep_under > corner.y * grain
+	if kept:
+		_keep_floor(corner, old, piece, keep_under)
+	if mode == VoxelTool.MODE_REMOVE and (_drop_crumbs(piece) or kept):
+		_tool.paste(corner, piece, 1 << VoxelBuffer.CHANNEL_SDF)
+	moved = (solid - _solid_grains(piece)) * grain ** 3
+	if corners.any_near(corner, corner + count):
+		corners.refresh(corner, piece)
+
+
+func _keep_floor(corner: Vector3i, old: VoxelBuffer, piece: VoxelBuffer, level: float) -> void:
+	var count := piece.get_size()
+	for y: int in mini(count.y, ceili(level / grain) + 2 - corner.y):
+		var up := corner.y + y - level / grain
+		for z: int in count.z:
+			for x: int in count.x:
+				var was := old.get_voxel_f(x, y, z, VoxelBuffer.CHANNEL_SDF)
+				piece.set_voxel_f(maxf(was, minf(piece.get_voxel_f(x, y, z, VoxelBuffer.CHANNEL_SDF), up)), x, y, z, VoxelBuffer.CHANNEL_SDF)
+
+
+static func _solid_grains(piece: VoxelBuffer) -> int:
+	var count := piece.get_size()
+	var solid := 0
+	for z: int in count.z:
+		for x: int in count.x:
+			for y: int in count.y:
+				solid += int(piece.get_voxel_f(x, y, z, VoxelBuffer.CHANNEL_SDF) < 0.0)
+	return solid
+
+
+## Clears lumps left hanging in the air. True if there were any. A lump that reaches the edge of the
+## piece may be held up by something outside it, so it stays.
+func _drop_crumbs(piece: VoxelBuffer) -> bool:
+	var count := piece.get_size()
+	var solid: PackedByteArray = []
+	solid.resize(count.x * count.y * count.z)
+	var held: PackedInt32Array = []
+	var steps: Array[int] = [1, -1, count.y, -count.y, count.y * count.x, -count.y * count.x]
+	var i := 0
+	var loose := 0
+	for z: int in count.z:
+		for x: int in count.x:
+			for y: int in count.y:
+				if piece.get_voxel_f(x, y, z, VoxelBuffer.CHANNEL_SDF) < 0.0:
+					if x == 0 or y == 0 or z == 0 or x == count.x - 1 or y == count.y - 1 or z == count.z - 1:
+						held.append(i)
+					else:
+						solid[i] = 1
+						loose += 1
+				i += 1
+	while not held.is_empty() and loose > 0:
+		var at := held[-1]
+		held.resize(held.size() - 1)
+		for step: int in steps:
+			var next := at + step
+			if next >= 0 and next < solid.size() and solid[next] == 1:
+				solid[next] = 0
+				loose -= 1
+				held.append(next)
+	if loose == 0:
+		return false
+	for k: int in solid.size():
+		if solid[k] == 1:
+			piece.set_voxel_f(1.0, k / count.y % count.x, k % count.y, k / (count.y * count.x), VoxelBuffer.CHANNEL_SDF)
+	return true
 
 
 ## Cuts and fills a round pad so its top is level with the given height.
@@ -163,6 +252,7 @@ func flatten(center: Vector3, radius: float, tall: float = 6.0) -> void:
 	var corner := Vector3i(((center - Vector3(radius, tall, radius)) / grain).floor())
 	var piece := _copy(corner, Vector3i(ceili(radius * 2.0 / grain) + 2, ceili(tall * 2.0 / grain) + 1, ceili(radius * 2.0 / grain) + 2))
 	var count := piece.get_size()
+	var solid := _solid_grains(piece)
 	for z: int in count.z:
 		for x: int in count.x:
 			if Vector2((corner.x + x) * grain - center.x, (corner.z + z) * grain - center.z).length() > radius:
@@ -170,6 +260,9 @@ func flatten(center: Vector3, radius: float, tall: float = 6.0) -> void:
 			for y: int in count.y:
 				piece.set_voxel_f(clampf(corner.y + y - center.y / grain, -FIRM, FIRM), x, y, z, VoxelBuffer.CHANNEL_SDF)
 	_tool.paste(corner, piece, 1 << VoxelBuffer.CHANNEL_SDF)
+	moved = (solid - _solid_grains(piece)) * grain ** 3
+	if corners.any_near(corner, corner + count):
+		corners.refresh(corner, piece)
 
 
 ## Cuts a square stretch of hall, room or ramp, or fills it back in. It starts at the middle of the
@@ -183,8 +276,12 @@ func cut(start: Vector3, way: Vector3, width: float, length: float, height: floa
 		return 0
 	var middle := area.get_center()
 	var reach := area.size.length() * 0.5
+	var solid := minf(solid_in(area), width * length * height)
+	# Counted before the cut. The grains on the edge belong to the rock next door too.
+	moved = solid - width * length * height if fill else solid
 	var near := _pockets_near(middle, reach)
 	var before := _solid_ore(middle, reach, near)
+	var weak_floor := rise != 0.0 or not _drops_off(start, way, width, length)
 	_reshape(area, func(at: Vector3, old: float, under: float) -> float:
 		var from := at - start
 		var along := from.dot(way)
@@ -196,13 +293,31 @@ func cut(start: Vector3, way: Vector3, width: float, length: float, height: floa
 			return minf(old, (PAST * 2.0 - minf(across, level)) * FIRM)
 		# A tilted floor crosses between sample points. Weakening floors keeps the barely open edge
 		# grains from pulling them up beside the walls, and lets ramps and halls meet without a lip.
-		if absf(level) < 1.0 + PAST * 0.9 and (rise != 0.0 or up < height * 0.5):
+		if weak_floor and absf(level) < 1.0 + PAST * 0.9 and (rise != 0.0 or up < height * 0.5):
 			level *= PAST
 			# Set the two grains the floor passes between together, so it lands at exactly this height.
 			if across >= 0.0 and up < height * 0.5 and (old if level < 0.0 else under) < 0.0:
 				return minf(across, level) * FIRM
 		return maxf(old, minf(across, level) * FIRM), fill)
 	return _pay(before - _solid_ore(middle, reach, near))
+
+
+## True if the floor of a flat cut ends at a drop, like a niche in a wall. The wall below it has to
+## stay firm there, or it would sag in under the edge.
+func _drops_off(start: Vector3, way: Vector3, width: float, length: float) -> bool:
+	var side := Vector3(-way.z, 0, way.x)
+	var middle := start + way * length * 0.5 - Vector3(0, 0.75, 0)
+	for out: Vector3 in [way * (length * 0.5 + grain), way * -(length * 0.5 + grain), side * (width * 0.5 + grain), side * -(width * 0.5 + grain)]:
+		if not is_solid(middle + out):
+			return true
+	return false
+
+
+## Cubic meters of solid ground in a box.
+func solid_in(area: AABB) -> float:
+	var corner := Vector3i((area.position / grain).ceil())
+	var count := Vector3i((area.size / grain).round()).max(Vector3i.ONE)
+	return _solid_grains(_copy(corner, count)) * grain ** 3
 
 
 ## How much of a building's footprint still has ground right under it, from 0 to 1.
@@ -219,7 +334,14 @@ func slice_at(height: float) -> void:
 
 
 func save() -> VoxelSaveCompletionTracker:
+	var file := FileAccess.open(_corner_path(), FileAccess.WRITE)
+	file.store_var(corners.corners)
+	file.close()
 	return terrain.save_modified_blocks()
+
+
+func _corner_path() -> String:
+	return _save_path + ".corners"
 
 
 ## Runs `change(spot, old value, old value of the grain under it) -> new value` over every grain in an area. Below 0 is solid, in grains.
@@ -239,6 +361,7 @@ func _reshape(area: AABB, change: Callable, close_cracks: bool) -> void:
 	if close_cracks:
 		_close_cracks(piece)
 	_tool.paste(corner, piece, 1 << VoxelBuffer.CHANNEL_SDF)
+	corners.refresh(corner, piece)
 
 
 func _copy(corner: Vector3i, count: Vector3i) -> VoxelBuffer:

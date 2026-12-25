@@ -81,7 +81,7 @@ func _run() -> void:
 	if OS.get_cmdline_user_args().size() > 1:
 		_grain = OS.get_cmdline_user_args()[1].to_float()
 	if part == "save":
-		for old: String in [SAVE, SAVE + "-journal", SAVE + "-wal", SAVE + "-shm"]:
+		for old: String in [SAVE, SAVE + ".corners", SAVE + "-journal", SAVE + "-wal", SAVE + "-shm"]:
 			if FileAccess.file_exists(old):
 				DirAccess.remove_absolute(old)
 	if part == "big":
@@ -415,6 +415,13 @@ func _check_room(ground: DigGround) -> void:
 		cuts += 1
 		await physics_frame
 	_watching = false
+	var block_ms := 0.0
+	for i: int in 40:
+		var start := Time.get_ticks_usec()
+		ground.cut(Vector3(-30 + (i % 8) * 2, -12 - (i / 8) * 3, 30), ahead, 2.0, 2.0, 2.0)
+		block_ms = maxf(block_ms, (Time.get_ticks_usec() - start) / 1000.0)
+		await physics_frame
+	_say("one 2 m block", "takes up to %.1f ms" % block_ms)
 	_say("cutting it", "%d cuts, one 8 x 2 x 4 m bite takes up to %.1f ms, longest frame %.1f ms" % [cuts, slowest, _worst])
 	await _seconds(2.0)
 	# The room is x -4 to 4, z -24 to -16, floor -12, roof -8.
@@ -461,7 +468,7 @@ func _check_room(ground: DigGround) -> void:
 		var hit := _ray(Vector3(from, -10.3, -18), Vector3(from, -10.3, -12))
 		if hit.is_empty() or hit.position.z > -16.0 + 0.06:
 			bevel = from - 2.0
-	_check("doorway corners are close to square", bevel <= ground.grain + 0.02, "cut off by %.0f cm" % (bevel * 100))
+	_check("doorway corners are sharp", bevel <= 0.06, "cut off by %.0f cm" % (bevel * 100))
 	var walker := Walker.new()
 	ground.add_child(walker)
 	walker.position = Vector3(1, 0.6, 15.5)
