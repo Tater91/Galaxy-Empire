@@ -12,7 +12,11 @@ Mine ore, smelt plates, build a turret and drones, then hold off one Remnant rai
 ## Stages
 1. Camera switch
 2. Outpost: mining, smelter, building, saving
-3. Raid: weapons, drones, turret, Remnant attack
+3. Raid, a shooter first, in three playable parts:
+   - Guns: rifle, launcher, health, basic gun sounds, a few Scouts to shoot
+   - Defense: Breaker, turret, damage and repair, waves 1 and 2
+   - Backup: drone bay, drones that follow or guard, wave 3
+   - Left out: human soldiers, bosses, loot, ammo, armor, upgrades, vehicles, raids that repeat by themselves, attacking a Remnant base
 4. Liftoff. First, a small test that shifts the world around the player as they travel, because that is hard to add late. Then three playable parts:
    - 4A: fly one premade block ship to one space sector, use the top-down view there, and land
    - 4B: build and change your own ship from blocks

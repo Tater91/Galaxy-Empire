@@ -1,5 +1,5 @@
 # GALAXY EMPIRE — Master Game Design Document
-> Version 0.4 | Status: Stage 1, Camera switch
+> Version 0.5 | Status: Stage 1, Camera switch
 > Last Updated: December 2026
 
 ---
@@ -94,6 +94,36 @@ Each stage of development has to be fun at the shorter loops before the longer o
 - You can re-enter FPS as any unit you control (your character or a ship)
 - Your body stays where you left it while you command, and it can be hurt
 - If you die, you wake up at your base
+
+### The First Raid (stage 3)
+A shooter first. You win mostly with your own guns, and the overhead view is for quick looks, placing defenses and covering the side you can't reach. Every number here is a first guess.
+
+- The Remnant notices you when your first turret goes up. You get three minutes and a warning of which side they are coming from
+- About five minutes in three waves, with about 45 seconds between them to repair
+- After a win, you can call another raid whenever you want
+
+| Wave | What comes |
+|------|------------|
+| 1 | 6 Scouts from one side |
+| 2 | 8 Scouts and 1 Breaker from another side |
+| 3 | 10 Scouts and 3 Breakers from two sides at once |
+
+**Raiders** are machines sent by The Remnant.
+- **Scouts:** fast and weak. They strafe, circle behind you and go after you first
+- **Breakers:** slow and armored. They go for walls and the smelter. Only the launcher or a hit to the weak spot on the back stops one
+
+**What you fight with**
+- **Rifle:** fast and accurate. Overheats instead of using ammo
+- **Launcher:** slow, heavy shot that hits an area. You start with it
+- **Turret:** 15 plates. Shoots the nearest raider by itself, but can't stop a Breaker
+- **Fighting drones:** 20 plates each, 3 at most, from a drone bay you build. They follow you unless sent to guard a spot
+- **Walls:** cover for you, and they slow raiders down
+
+**When you lose**
+- If you die, you wake up at your base five seconds later and the raid keeps going
+- If your last smelter falls, the raid ends. The Remnant takes your stored plates and leaves, and everything still standing stays yours
+- A smelter costs only ore you can dig by hand, so you can never get stuck
+- The game saves just before a raid. Quitting in the middle puts you back there
 
 ---
 
@@ -225,7 +255,7 @@ Each stage ends in something playable and answers one question. A "no" means fix
 |-------|--------------|---------------------|
 | 1. Camera switch | Walk around, lift to overhead, order one drone | Does the switch feel good? |
 | 2. Outpost | Mining, smelter, building, saving | Is growing a base fun? |
-| 3. Raid | Weapons, drones, turret, Remnant attack | Do the two views work together in a fight? |
+| 3. Raid | Rifle, launcher, turret, backup drones, a three-wave Remnant attack | Are the guns fun, and does the overhead view still help in a fight? |
 | Before 4. Moving-world test | A small test that shifts the world around you as you travel | Can we go far without the picture shaking? |
 | 4A. Liftoff | Fly one premade block ship to one space sector, lift to the top-down view there, and land again | Does flying belong in this game? |
 | 4B. Shipyard | Build and change your own ship from blocks | Is building your own ship fun? |
@@ -272,7 +302,8 @@ Filled in when each one's stage comes up.
 
 - **Look:** simple, stylized shapes with strong green and purple color
 - **Saving:** stage 2. Game state is kept as plain data from the start so it can be saved
-- **Weapons and damage:** stage 3
+- **Damage and health numbers:** stage 3
+- **Decided after the stage 1 playtest:** how fast the camera lifts in a fight, and whether the fight slows down while you are overhead
 - **Player upgrades:** stages 2 and 3
 - **Block size, block list and ship size limit:** stage 4
 - **Sector size:** set by the moving-world test before stage 4
