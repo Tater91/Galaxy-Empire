@@ -3,6 +3,8 @@ extends CharacterBody3D
 ## Anything The Remnant sends. Holds what they all share: health, being hit, and leaving.
 
 signal wrecked(raider: Raider)
+## About to be hurt. Comes before the damage.
+signal struck
 
 enum Result { HIT, ARMOR, WRECKED }
 
@@ -12,6 +14,9 @@ var health: float
 var max_health: float
 var body_radius: float = 0.7
 var leaving: bool = false
+## Guarding, and not bothered by you.
+var calm: bool = false
+var home: Vector3
 
 var _tuning: Tuning
 var _world: VerathPatch
@@ -51,6 +56,7 @@ func show_from_above(on: bool) -> void:
 func take_hit(amount: float, push: Vector3 = Vector3.ZERO, spot: Vector3 = Vector3.INF, blast: bool = false) -> Result:
 	if health <= 0.0 or leaving:
 		return Result.HIT
+	struck.emit()
 	var share := _share_taken(spot, blast)
 	health -= amount * share
 	_pushed(push)
@@ -60,6 +66,24 @@ func take_hit(amount: float, push: Vector3 = Vector3.ZERO, spot: Vector3 = Vecto
 		queue_free()
 		return Result.WRECKED
 	return Result.HIT if share >= 1.0 else Result.ARMOR
+
+
+## Stands watch around a spot and ignores you.
+func guard(spot: Vector3) -> void:
+	home = spot
+	calm = true
+	_on_mood()
+
+
+## Turns on you.
+func rouse() -> void:
+	calm = false
+	_on_mood()
+
+
+## With no home left to guard, it is free to go for anything of yours.
+func hunt() -> void:
+	rouse()
 
 
 ## Heads away from a spot and is gone a few seconds later.
@@ -78,11 +102,22 @@ func _physics_process(delta: float) -> void:
 		if _leave_left <= 0.0:
 			queue_free()
 		return
-	_act(delta)
+	if calm:
+		_keep_watch(delta)
+	else:
+		_act(delta)
 	_ring.global_position = _world.on_ground(position.x, position.z) + Vector3(0, 0.25, 0)
 
 
 func _act(_delta: float) -> void:
+	pass
+
+
+func _keep_watch(_delta: float) -> void:
+	pass
+
+
+func _on_mood() -> void:
 	pass
 
 

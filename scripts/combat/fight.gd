@@ -13,7 +13,10 @@ const BLAST_COLOR := Color(1.0, 0.62, 0.22)
 const RIFLE_COLOR := Color(0.55, 1.0, 0.85)
 const ARMOR_COLOR := Color(0.75, 0.75, 0.8)
 
+## Machines that are after you or your base. As long as there are any, a fight is on.
 var raiders: Array[Raider] = []
+## Machines standing watch at a Remnant outpost. Not a fight, and turrets leave them be.
+var calm: Array[Raider] = []
 var active: bool = false
 var fights_won: int = 0
 ## Middle of where they came from.
@@ -65,6 +68,50 @@ func start(scouts: int, breakers: int, from: Vector3, at_base: int = 0) -> void:
 	started.emit()
 
 
+## Puts one calm machine on watch.
+func add_guard(heavy: bool, number: int, home: Vector3) -> Raider:
+	var guard: Raider
+	if heavy:
+		var breaker := Breaker.new()
+		add_child(breaker)
+		breaker.setup(_tuning, _world, _player, self, _outpost, home)
+		guard = breaker
+	else:
+		var scout := Scout.new()
+		add_child(scout)
+		scout.setup(_tuning, _world, _player, self, number, home)
+		guard = scout
+	guard.guard(home)
+	guard.show_from_above(_from_above)
+	guard.wrecked.connect(_on_wrecked)
+	calm.append(guard)
+	return guard
+
+
+## A guard turns on you, and the fight is on.
+func rouse(guard: Raider) -> void:
+	if not calm.has(guard):
+		return
+	calm.erase(guard)
+	raiders.append(guard)
+	came_from = guard.position
+	guard.rouse()
+	if not active:
+		active = true
+		started.emit()
+
+
+## A guard gives up and goes home. With the last one, the fight ends without a winner.
+func settle(guard: Raider) -> void:
+	if not raiders.has(guard):
+		return
+	raiders.erase(guard)
+	calm.append(guard)
+	guard.guard(guard.home)
+	if raiders.is_empty():
+		active = false
+
+
 ## Everything left turns and goes. The fight is over, but not won.
 func call_off(from: Vector3) -> void:
 	for raider: Raider in raiders:
@@ -75,7 +122,7 @@ func call_off(from: Vector3) -> void:
 
 func show_from_above(on: bool) -> void:
 	_from_above = on
-	for raider: Raider in raiders:
+	for raider: Raider in raiders + calm:
 		raider.show_from_above(on)
 
 
@@ -122,6 +169,8 @@ func fire_rifle(from: Vector3, way: Vector3) -> Vector3:
 		_score(_shoot(raider, _tuning.rifle_damage, way * 1.2, spot, RIFLE_COLOR))
 	elif not hit.is_empty():
 		flash(spot, 0.22, RIFLE_COLOR, 6)
+		if hit["collider"] is RemnantPart:
+			_score((hit["collider"] as RemnantPart).take_hit(_tuning.rifle_damage * _tuning.rifle_against_buildings))
 	return spot
 
 
@@ -149,7 +198,7 @@ func blast(spot: Vector3) -> void:
 	sounds.play_at(&"blast", spot, 6.0)
 	var hits := 0
 	var wrecks := 0
-	for raider: Raider in raiders.duplicate():
+	for raider: Raider in raiders + calm:
 		var away := raider.position - spot
 		var distance := maxf(0.0, away.length() - raider.body_radius)
 		if distance > _tuning.launcher_blast:
@@ -158,8 +207,22 @@ func blast(spot: Vector3) -> void:
 		var result := raider.take_hit(_tuning.launcher_damage * share, away.normalized() * 9.0 * share, spot, true)
 		hits += 1
 		wrecks += int(result == Raider.Result.WRECKED)
+	for node: Node in get_tree().get_nodes_in_group(RemnantPart.GROUP):
+		var part := node as RemnantPart
+		var gap := maxf(0.0, Vector2(part.global_position.x - spot.x, part.global_position.z - spot.z).length() - part.body_radius)
+		if gap > _tuning.launcher_blast or part.health <= 0.0:
+			continue
+		var result := part.take_hit(_tuning.launcher_damage * lerpf(1.0, _tuning.launcher_edge_share, gap / _tuning.launcher_blast))
+		hits += 1
+		wrecks += int(result == Raider.Result.WRECKED)
 	if hits > 0:
 		_score(Raider.Result.WRECKED if wrecks > 0 else Raider.Result.HIT)
+
+
+## A Remnant building coming down.
+func crumble(spot: Vector3, size: float) -> void:
+	flash(spot + Vector3(0, 1.5, 0), size * 1.8, BLAST_COLOR, 44)
+	sounds.play_at(&"crumble", spot, 6.0)
 
 
 func flash(spot: Vector3, size: float, color: Color, bits: int) -> void:
@@ -220,7 +283,7 @@ func _ray(from: Vector3, to: Vector3) -> Dictionary:
 func _near_miss(from: Vector3, way: Vector3, reach: float) -> Raider:
 	var best: Raider = null
 	var closest := INF
-	for raider: Raider in raiders:
+	for raider: Raider in raiders + calm:
 		var along := (raider.position - from).dot(way)
 		if along <= 0.0 or along > reach:
 			continue
@@ -247,9 +310,10 @@ func _score(result: Raider.Result) -> void:
 
 func _on_wrecked(raider: Raider) -> void:
 	raiders.erase(raider)
+	calm.erase(raider)
 	flash(raider.position, raider.body_radius * 2.3, Color(1.0, 0.42, 0.18), 26)
 	sounds.play_at(&"wreck", raider.position, 3.0 if raider is Scout else 8.0)
-	if raiders.is_empty():
+	if active and raiders.is_empty():
 		active = false
 		fights_won += 1
 		cleared.emit()

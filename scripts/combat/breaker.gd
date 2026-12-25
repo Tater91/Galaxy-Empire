@@ -13,6 +13,8 @@ const SLAM_WARN: float = 0.7
 var outpost: Outpost
 ## What it is about to hit. Null when it is only walking.
 var victim: Building
+## Set on a guard: it comes for you and not for your smelter.
+var after_you: bool = false
 
 var _wants_you: bool = false
 var _look_in: float = 0.0
@@ -42,6 +44,34 @@ func setup(tuning: Tuning, world: VerathPatch, player: Player, fight: Fight, new
 	var way := _flat_to(player.position)
 	rotation.y = atan2(-way.x, -way.y)
 	reset_physics_interpolation()
+
+
+func _on_mood() -> void:
+	victim = null
+	_wants_you = false
+	_raised = 0.0
+	after_you = true
+
+
+func hunt() -> void:
+	rouse()
+	after_you = false
+
+
+## Walks back to its place if it has left it, then stands there.
+func _keep_watch(delta: float) -> void:
+	var way := _flat_to(home)
+	var far := way.length()
+	if far > 1.5:
+		way = Vector2(way.x, way.y) / far
+		var steered := _world.steer(position, Vector3(way.x, 0, way.y), minf(6.0, far), BODY_RADIUS)
+		way = Vector2(steered.x, steered.z).rotated(_dodge)
+		var turn := wrapf(atan2(-way.x, -way.y) - rotation.y, -PI, PI)
+		rotation.y += clampf(turn, -_tuning.breaker_turn * delta, _tuning.breaker_turn * delta)
+		_move(delta, maxf(0.0, cos(turn)))
+	else:
+		_move(delta, 0.0)
+	_arms.rotation.x = lerpf(_arms.rotation.x, 0.0, 1.0 - exp(-9.0 * delta))
 
 
 ## Whether a hit from this spot lands on the glowing core.
@@ -85,8 +115,10 @@ func _look_around() -> void:
 			victim = building
 
 
-## The nearest smelter, or the nearest building once there are none.
+## The nearest smelter, or the nearest building once there are none. Nothing if it wants you.
 func _goal() -> Building:
+	if after_you:
+		return null
 	var best: Building = null
 	var best_score := INF
 	for state: BuildingState in outpost.buildings:
@@ -107,8 +139,16 @@ func _way_to_go() -> Vector2:
 	var to_goal := _flat_to(goal.position if goal != null else _player.position)
 	var way := to_goal.normalized()
 	# Steers around trees and rocks, but not buildings. Those it goes through.
-	var steered := _world.steer(position, Vector3(way.x, 0, way.y), minf(6.0, to_goal.length()), BODY_RADIUS, outpost.nature())
+	var steered := _world.steer(position, Vector3(way.x, 0, way.y), minf(6.0, to_goal.length()), BODY_RADIUS, _in_its_way())
 	return Vector2(steered.x, steered.z).rotated(_dodge)
+
+
+func _in_its_way() -> Array[Vector3]:
+	var things := outpost.nature().duplicate()
+	for part: Node in get_tree().get_nodes_in_group(RemnantPart.GROUP):
+		var spot := (part as RemnantPart).global_position
+		things.append(Vector3(spot.x, spot.z, (part as RemnantPart).body_radius))
+	return things
 
 
 func _move(delta: float, share: float) -> void:

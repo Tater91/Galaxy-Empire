@@ -1,8 +1,8 @@
 class_name Raid
 extends Node3D
-## When The Remnant comes, in how many waves, from which side, and who won.
+## An attack on your base and who won it. Waves and the countdown are only for testing, with G.
+## In normal play an attack comes from a Remnant outpost.
 
-signal noticed
 ## The last moment before the first wave.
 signal about_to_start
 signal wave_started(number: int)
@@ -20,7 +20,6 @@ var left: float = 0.0
 ## Waves finished so far in this raid.
 var wave: int = 0
 var raids_won: int = 0
-var ever_noticed: bool = false
 ## Where the next wave comes from.
 var side: Vector3
 
@@ -54,7 +53,6 @@ func setup(tuning: Tuning, world: VerathPatch, player: Player, outpost: Outpost,
 	_beam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_beam.visible = false
 	add_child(_beam)
-	outpost.placed.connect(_on_placed)
 	outpost.destroyed.connect(_on_destroyed)
 	fight.cleared.connect(_on_cleared)
 
@@ -75,7 +73,6 @@ func waves() -> int:
 
 ## Starts the countdown to a raid.
 func begin(seconds: float) -> void:
-	ever_noticed = true
 	phase = Phase.COUNTDOWN
 	wave = 0
 	left = seconds
@@ -88,24 +85,21 @@ func skip_wait() -> void:
 
 
 func to_save() -> Dictionary:
-	return {
-		"won": raids_won,
-		"noticed": ever_noticed,
-		"left": left if phase == Phase.COUNTDOWN else -1.0,
-		"side": [side.x, side.z],
-	}
+	return {"won": raids_won}
 
 
+## Older saves may hold a countdown. There is none in normal play now, so it is left out.
 func load_save(data: Dictionary) -> void:
 	raids_won = maxi(0, SaveFile.whole(data, "won"))
-	ever_noticed = data.get("noticed") is bool and data["noticed"]
-	var seconds := SaveFile.number(data, "left", -1.0)
-	if seconds < 0.0:
+
+
+## The machines left from a destroyed outpost come for you. Beating them counts as a win,
+## and losing your last smelter to them as a loss.
+func join_attack() -> void:
+	if phase == Phase.FIGHTING:
 		return
-	begin(clampf(seconds, _tuning.raid_call_time, _tuning.raid_warning))
-	var from := SaveFile.numbers(data, "side")
-	if from.size() == 2:
-		_set_side(_world.keep_inside(Vector3(from[0], 0, from[1]), 20.0))
+	phase = Phase.FIGHTING
+	wave = waves()
 
 
 func _physics_process(delta: float) -> void:
@@ -140,12 +134,6 @@ func _on_cleared() -> void:
 	left = _tuning.raid_break
 	_choose_side(side)
 	wave_cleared.emit(wave)
-
-
-func _on_placed(building: Building) -> void:
-	if building.state.kind == Blueprint.TURRET and not ever_noticed and phase == Phase.QUIET:
-		begin(_tuning.raid_warning)
-		noticed.emit()
 
 
 func _on_destroyed(building: Building) -> void:

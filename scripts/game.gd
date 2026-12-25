@@ -2,9 +2,10 @@ class_name Game
 extends Node3D
 ## Ties everything together: input, the on-screen tasks, pausing and saving.
 ## Stage 1 is the camera switch. Stage 2 is mining, the smelter, building and saving.
-## Stage 3 is the Remnant raid. The guns and the defense are in. Fighting drones are not yet.
+## Stage 3 is The Remnant: guns, defense and their outpost across the map. Its mood and your
+## fighting drones are not in yet.
 
-enum Step { WALK, LIFT, PICK, SEND, DROP, SCAN, DIG, SMELTER, LOAD, DRILL, WALLS, GUNS, CALL, FIGHT, TURRET, HOLD, DONE }
+enum Step { WALK, LIFT, PICK, SEND, DROP, SCAN, DIG, SMELTER, LOAD, DRILL, WALLS, GUNS, CALL, FIGHT, TURRET, NEIGHBOR, DONE }
 
 const TASKS: Dictionary[Step, String] = {
 	Step.WALK: "Look around with the mouse and walk with W A S D",
@@ -21,11 +22,10 @@ const TASKS: Dictionary[Step, String] = {
 	Step.GUNS: "Time for the guns. On foot, press Q to swap the drill for your rifle",
 	Step.CALL: "Press G to call in Remnant Scouts. Q again takes out the launcher",
 	Step.FIGHT: "Shoot them down. Keep moving, use walls for cover, and watch behind you",
-	Step.TURRET: "Put up a turret with 5 (15 plates). The Remnant will notice",
-	Step.HOLD: "Hold off the raid. Don't lose your last smelter",
-	Step.DONE: "Keep growing your outpost, or press G for another raid",
+	Step.TURRET: "Put up a turret with 5 (15 plates) to watch your base",
+	Step.NEIGHBOR: "A Remnant outpost stands under a red light. Bring its core down",
+	Step.DONE: "Keep growing your outpost. G calls a practice raid",
 }
-const TRY_AGAIN: String = "Get a smelter up, then press G to try the raid again"
 const WALLS_WANTED: int = 6
 const WALK_FAR_ENOUGH: float = 8.0
 
@@ -46,6 +46,7 @@ var settings: Settings = Settings.new()
 @onready var sounds: Sounds = $Sounds
 @onready var fight: Fight = $Fight
 @onready var raid: Raid = $Raid
+@onready var post: RemnantPost = $RemnantPost
 @onready var arms: Arms = $Arms
 @onready var fight_hud: FightHud = $Hud/FightHud
 @onready var scanner: Scanner = $Scanner
@@ -59,7 +60,7 @@ var _repair_sound_in: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for part: Node in [world, player, view, commander, drone, outpost, builder, hand_drill, sounds, fight, raid, arms, scanner]:
+	for part: Node in [world, player, view, commander, drone, outpost, builder, hand_drill, sounds, fight, raid, post, arms, scanner]:
 		part.process_mode = Node.PROCESS_MODE_PAUSABLE
 	Controls.register()
 	settings.lift_time = tuning.lift_time
@@ -80,13 +81,14 @@ func _ready() -> void:
 	Sounds.set_volume(settings.volume)
 	fight.setup(tuning, world, player, outpost, sounds)
 	raid.setup(tuning, world, player, outpost, fight)
+	post.setup(tuning, world, player, outpost, fight)
 	arms.setup(tuning, view, player, fight, hand_drill)
 	scanner.setup(tuning)
 	scanner.add_source(outpost.ore_finds)
 	_load_game()
 	scan_hud.setup(scanner, player, view)
 	test_list.setup()
-	fight_hud.setup(tuning, player, arms, fight, raid, view)
+	fight_hud.setup(tuning, player, arms, fight, raid, post, view)
 	hud.setup(settings, outpost.blueprints)
 	hud.show_view(false)
 	_show_task()
@@ -100,7 +102,11 @@ func _ready() -> void:
 	player.went_down.connect(_let_go)
 	player.woke_up.connect(func() -> void: player.wake_at(outpost.wake_spot()))
 	fight.cleared.connect(_on_fight_cleared)
-	raid.noticed.connect(_on_noticed)
+	post.seen.connect(_on_post_seen)
+	post.about_to_rouse.connect(save_game)
+	post.roused.connect(_on_post_roused)
+	post.calmed.connect(_on_post_calmed)
+	post.fell.connect(_on_post_fell)
 	raid.about_to_start.connect(save_game)
 	raid.wave_started.connect(_on_wave_started)
 	raid.wave_cleared.connect(_on_wave_cleared)
@@ -239,10 +245,30 @@ func _on_fight_cleared() -> void:
 	save_game()
 
 
-func _on_noticed() -> void:
-	_show_task()
+func _on_post_seen() -> void:
+	if not post.angry:
+		hud.show_note("A Remnant outpost. Its guards leave you alone\nuntil you come close or shoot", 6.0)
+
+
+func _on_post_roused() -> void:
+	sounds.play(&"alarm", -6.0)
+	hud.show_note("The guards are after you. Get far away and they go home", 5.0)
+
+
+func _on_post_calmed() -> void:
+	hud.show_note("The guards gave up and went home", 4.0)
+	save_game()
+
+
+func _on_post_fell(machines_left: int) -> void:
 	sounds.play(&"horn", -3.0)
-	hud.show_note("The Remnant noticed your turret. The red beam marks where they will land", 7.0)
+	if machines_left == 0:
+		hud.show_note("The outpost is gone, and so are its machines", 7.0)
+		save_game()
+		return
+	raid.join_attack()
+	var machines := "1 machine is" if machines_left == 1 else "%d machines are" % machines_left
+	hud.show_note("The outpost is gone. %s left, with nothing to guard.\nThey are coming for you and your smelter" % machines, 9.0)
 
 
 func _on_wave_started(number: int) -> void:
@@ -266,14 +292,13 @@ func _on_raid_won() -> void:
 
 func _on_raid_lost(plates_taken: int) -> void:
 	sounds.play(&"horn", -3.0)
-	hud.show_note("That was your last smelter. The Remnant took your %d plates and left.\nEverything still standing is yours. Build a smelter and press G to try again" % plates_taken, 9.0)
+	hud.show_note("That was your last smelter. The Remnant took your %d plates and left.\nEverything still standing is yours. Build a new smelter to get going again" % plates_taken, 9.0)
 	_show_task()
 	save_game()
 
 
 func _show_task() -> void:
-	var waiting := step == Step.HOLD and raid.phase == Raid.Phase.QUIET
-	hud.show_task(TRY_AGAIN if waiting else TASKS[step])
+	hud.show_task(TASKS[step])
 
 
 ## What the drone is up to, and how to give it something to do.
@@ -319,6 +344,7 @@ func save_game() -> void:
 		"drone_order": [drone.order_spot.x, drone.order_spot.z] if drone.has_order else [],
 		"fights_won": fight.fights_won,
 		"raid": raid.to_save(),
+		"post": post.to_save(),
 		"outpost": outpost.state.to_save(),
 		"found": scanner.found.keys(),
 	})
@@ -331,7 +357,9 @@ func _load_game() -> void:
 	var data := SaveFile.read(save_path)
 	if data.is_empty():
 		return
-	step = maxi(0, Step.keys().find(str(data.get("step")))) as Step
+	var step_name := str(data.get("step"))
+	# The task that was here before the Remnant had an outpost.
+	step = Step.NEIGHBOR if step_name == "HOLD" else maxi(0, Step.keys().find(step_name)) as Step
 	fight.fights_won = SaveFile.whole(data, "fights_won")
 	# Saves from before the guns existed had finished every task there was.
 	if step == Step.DONE and fight.fights_won == 0:
@@ -351,7 +379,10 @@ func _load_game() -> void:
 	var raid_data: Variant = data.get("raid")
 	if raid_data is Dictionary:
 		raid.load_save(raid_data as Dictionary)
-	if step == Step.DONE and raid.raids_won == 0:
+	var post_data: Variant = data.get("post")
+	if post_data is Dictionary:
+		post.load_save(post_data as Dictionary)
+	if step == Step.DONE and not post.fallen:
 		step = Step.TURRET
 	var found: Variant = data.get("found")
 	if found is Array:
@@ -492,9 +523,9 @@ func _outpost_step_done() -> bool:
 		Step.FIGHT:
 			return fight.fights_won > 0
 		Step.TURRET:
-			return outpost.state.count(Blueprint.TURRET) > 0 or raid.raids_won > 0
-		Step.HOLD:
-			return raid.raids_won > 0
+			return outpost.state.count(Blueprint.TURRET) > 0 or post.fallen
+		Step.NEIGHBOR:
+			return post.fallen
 	return false
 
 

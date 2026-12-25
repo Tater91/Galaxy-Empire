@@ -182,9 +182,23 @@ extends Resource
 ## Health put back each second while you hold the repair key.
 @export var repair_per_second: float = 60.0
 
+@export_group("Remnant outpost")
+@export var post_scouts: int = 5
+@export var post_breakers: int = 1
+@export var post_core_health: float = 520.0
+@export var post_shed_health: float = 240.0
+@export var post_generator_health: float = 160.0
+## Share of a rifle shot that counts against its buildings. The launcher does full damage.
+@export var rifle_against_buildings: float = 0.35
+## How near you get before you are told what the place is.
+@export var post_seen_within: float = 48.0
+## How near you get before the guards turn on you.
+@export var post_guarded_within: float = 22.0
+## Get farther away than this and they give up and go home.
+@export var post_chase_within: float = 60.0
+@export var post_calms_after: float = 5.0
+
 @export_group("Raid")
-## Seconds of warning after your first turret goes up.
-@export var raid_warning: float = 180.0
 ## Seconds of warning when you call a raid yourself.
 @export var raid_call_time: float = 20.0
 @export var raid_break: float = 45.0

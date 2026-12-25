@@ -42,7 +42,7 @@ func _build_base() -> void:
 func _check_words_fit() -> void:
 	var hud := game.hud
 	var too_wide := PackedStringArray()
-	var lines: Array = Game.TASKS.values() + [Game.TRY_AGAIN]
+	var lines: Array = Game.TASKS.values()
 	for line: String in lines:
 		hud._task.text = line
 		hud._task.reset_size()
@@ -68,19 +68,16 @@ func _check_noticed() -> void:
 	await _wait(0.2)
 	await _tap(KEY_5)
 	_check("5 builds a turret for 15 plates", game.outpost.state.count(Blueprint.TURRET) == 1 and game.outpost.state.plates == 85)
-	_check("the first one gets you noticed, with 3 minutes to go", game.raid.phase == Raid.Phase.COUNTDOWN and game.raid.left > 175.0)
-	_check("the task moved on", game.step == Game.Step.HOLD)
+	_check("nobody comes just because of a turret", game.raid.phase == Raid.Phase.QUIET)
+	_check("the task moved on", game.step == Game.Step.NEIGHBOR)
+	game.outpost.build(_piece(Blueprint.TURRET), _open_square(_piece(Blueprint.TURRET), Vector2(20, 4)), 0)
+	await _tap(KEY_G)
+	await _wait(0.1)
+	_check("G calls a practice raid", game.raid.phase == Raid.Phase.COUNTDOWN and game.raid.left > game.tuning.raid_call_time - 1.0)
 	_look_at(game.raid.side + Vector3(0, 8, 0))
 	await _wait(0.2)
 	await _shot("2_warning")
 	_check("a beam marks the side they come from", game.raid._beam.visible and game.raid.side.distance_to(game.outpost.spot_for(Vector2(14, 2))) > 35.0)
-	game.raid.left = 100.0
-	var side := game.raid.side
-	game.save_game()
-	await _start()
-	_check("the countdown survives quitting", game.raid.phase == Raid.Phase.COUNTDOWN and absf(game.raid.left - 100.0) < 2.0 and game.raid.side.distance_to(side) < 0.5)
-	game.outpost.build(_piece(Blueprint.TURRET), _open_square(_piece(Blueprint.TURRET), Vector2(20, 4)), 0)
-	_check("a second turret doesn't start another", absf(game.raid.left - 100.0) < 2.5)
 
 
 func _check_first_wave() -> void:
@@ -191,15 +188,15 @@ func _check_second_wave() -> void:
 	_check("3 shells crack one", shells == 3)
 	await _wait(0.2)
 	_check("the raid is won", game.raid.phase == Raid.Phase.QUIET and game.raid.raids_won == 1)
-	_check("and every task is done", game.step == Game.Step.DONE)
+	_check("the outpost task is still there", game.step == Game.Step.NEIGHBOR)
 	await _start()
-	_check("the win was saved", game.raid.raids_won == 1 and game.step == Game.Step.DONE)
+	_check("the win was saved", game.raid.raids_won == 1)
 
 
 ## Lets a Breaker loose on the base with nobody stopping it.
 func _check_breaker_march() -> void:
 	game.raid.raids_won = 0
-	game.step = Game.Step.HOLD
+	game.step = Game.Step.NEIGHBOR
 	var state := game.outpost.state
 	state.plates = 200
 	game.outpost.build(_piece(Blueprint.TURRET), _open_square(_piece(Blueprint.TURRET), Vector2(20, 6)), 0)

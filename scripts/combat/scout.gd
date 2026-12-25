@@ -7,6 +7,7 @@ extends Raider
 const BODY_RADIUS: float = 0.7
 const EYE := Color(1.0, 0.16, 0.12)
 const BASE_EYE := Color(1.0, 0.82, 0.15)
+const CALM_EYE := Color(0.75, 0.85, 1.0)
 
 enum Mode { REST, WARN, FIRE }
 
@@ -42,6 +43,27 @@ func setup(tuning: Tuning, world: VerathPatch, player: Player, fight: Fight, num
 	_model.add_child(_eye)
 	position = spot + Vector3(0, tuning.scout_hover, 0)
 	reset_physics_interpolation()
+
+
+func _on_mood() -> void:
+	mode = Mode.REST
+	_timer = randf_range(0.6, _tuning.scout_rest_max)
+	_blind_for = 0.0
+	_eye.mesh = _eye_mesh(CALM_EYE if calm else EYE)
+
+
+## Drifts in a slow circle around its place, looking the way it goes.
+func _keep_watch(delta: float) -> void:
+	_age += delta
+	var around := Vector2.from_angle(_age * 0.35 + _phase) * 3.0
+	var to_place := _flat_to(home + Vector3(around.x, 0, around.y))
+	var far := to_place.length()
+	_fly(to_place / maxf(far, 0.01), minf(far * 1.2, _tuning.scout_speed * 0.6), _tuning.scout_hover, delta)
+	if Vector2(velocity.x, velocity.z).length() > 0.3:
+		rotation.y = lerp_angle(rotation.y, atan2(-velocity.x, -velocity.z), 1.0 - exp(-4.0 * delta))
+	_model.rotation.z = lerpf(_model.rotation.z, 0.0, 1.0 - exp(-8.0 * delta))
+	_model.position.y = sin(_age * 2.0 + _phase) * 0.1
+	_eye.scale = Vector3.ONE
 
 
 func go_for_base(outpost: Outpost) -> void:
@@ -123,13 +145,19 @@ func _move(delta: float) -> void:
 		var apart := Vector2(position.x - other.position.x, position.z - other.position.z)
 		if other != self and apart.length() < 3.0:
 			wish += apart.normalized() * 0.7
-	var speed := minf(wish.length(), 1.0) * top_speed
+	var hover := _tuning.scout_climb if _blind_for >= _tuning.scout_climb_after else _tuning.scout_hover
+	_fly(wish, minf(wish.length(), 1.0) * top_speed, hover, delta)
+
+
+## Flies this way over the ground, around what is in the way.
+func _fly(wish: Vector2, speed: float, hover: float, delta: float) -> void:
 	if speed > 0.1:
 		var way := Vector3(wish.x, 0, wish.y).normalized()
 		var steered := _world.steer(position, way, 6.0, BODY_RADIUS)
 		wish = Vector2(steered.x, steered.z) * speed
+	else:
+		wish = Vector2.ZERO
 	var flat := Vector2(velocity.x, velocity.z).move_toward(wish, _tuning.scout_acceleration * delta)
-	var hover := _tuning.scout_climb if _blind_for >= _tuning.scout_climb_after else _tuning.scout_hover
 	var ahead := position + velocity * 0.25
 	var ground := maxf(_world.height_at(position.x, position.z), _world.height_at(ahead.x, ahead.z))
 	var rise := clampf((ground + hover - position.y) * 5.0, -8.0, 8.0)

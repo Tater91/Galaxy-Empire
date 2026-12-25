@@ -14,6 +14,7 @@ var _player: Player
 var _arms: Arms
 var _fight: Fight
 var _raid: Raid
+var _post: RemnantPost
 var _view: ViewSwitch
 ## Where each recent hit came from, and how long ago.
 var _hurts: Array[Dictionary] = []
@@ -25,12 +26,13 @@ var _since_ending: float = INF
 var _ending_won: bool = false
 
 
-func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, raid: Raid, view: ViewSwitch) -> void:
+func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, raid: Raid, post: RemnantPost, view: ViewSwitch) -> void:
 	_tuning = tuning
 	_player = player
 	_arms = arms
 	_fight = fight
 	_raid = raid
+	_post = post
 	_view = view
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -67,6 +69,7 @@ func _draw() -> void:
 	_draw_ending()
 	if _view.blend <= 0.0 or _view.blend >= 1.0:
 		_draw_breakers()
+		_draw_post()
 	if _player.down:
 		_banner("You're down. You wake up at your base in %d" % ceili(maxf(_player.wakes_in, 0.0)), middle.y - 120.0, INF)
 		return
@@ -150,6 +153,17 @@ func _draw_breakers() -> void:
 			continue
 		var at := _view.camera.unproject_position(head)
 		_bar(at - Vector2(35, 0), Vector2(70, 7), raider.health / raider.max_health, BAD)
+
+
+## The same over each damaged building of a Remnant outpost.
+func _draw_post() -> void:
+	for part: RemnantPart in _post.parts:
+		var head := part.global_position + Vector3(0, 6.0 if part.kind == RemnantPart.Kind.CORE else 3.6, 0)
+		var far := head.distance_to(_view.camera.global_position) > 70.0
+		if part.health >= part.max_health or far or _view.camera.is_position_behind(head):
+			continue
+		var at := _view.camera.unproject_position(head)
+		_bar(at - Vector2(45, 0), Vector2(90, 7), part.health / part.max_health, BAD)
 
 
 func _draw_health() -> void:
