@@ -1,6 +1,8 @@
 # Current scope
 
-**Stage 3 of 8: Raid.** Next is part 3, The neighbor. Scott plays each part before the next begins.
+**Stage 3 of 8: Raid.** The order from here is the diggable ground, then part 3 (The neighbor), then part 4 (The mind), then part 5 (Backup). Scott plays each one before the next begins.
+
+**The ground swap comes first** because the outpost and its guards both stand on the ground. Scott said yes to it on 2026-12-24, if the dig test feels good to him. Work on part 3 that doesn't touch the ground can start now.
 
 Part 3 is done when a small Remnant outpost stands across the map, its guards leave Scott alone until he comes close or shoots, he can destroy it, and the machines that are left may come after him. The turret trigger, countdown and waves are gone from normal play and stay only behind the G test key.
 
@@ -24,7 +26,7 @@ Mine ore, smelt plates, build a turret and drones, then deal with a Remnant outp
 ## Stages
 1. Camera switch
 2. Outpost: mining, smelter, building, saving
-3. Raid, a shooter first, in five playable parts:
+3. Raid, a shooter first, in five playable parts, with the diggable ground going in between Defense and The neighbor:
    - Guns: rifle, launcher, health, basic gun sounds, a few Scouts to shoot
    - Defense: Breaker, turret, damage and repair, waves 1 and 2
    - The neighbor: one Remnant outpost with guards, which can be destroyed and may hit back
