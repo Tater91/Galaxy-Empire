@@ -1,6 +1,8 @@
 # Current scope
 
-**Stage 3 of 8: Raid.** Next is part 3, The neighbor. Scott plays each part before the next begins.
+**Stage 3 of 8: Raid.** Part 3, The neighbor, is built and waiting for Scott to play it. It no longer waits for diggable ground: on 2026-12-25 Scott chose to leave out underground mining and bases. Parts 4 (The mind) and 5 (Backup) follow. Scott plays each one before the next begins.
+
+Two rich ore rocks stand inside the guards' reach, because Scott wants the better deposits in the dangerous places. More kinds of ore and danger zones come later.
 
 Part 3 is done when a small Remnant outpost stands across the map, its guards leave Scott alone until he comes close or shoots, he can destroy it, and the machines that are left may come after him. The turret trigger, countdown and waves are gone from normal play and stay only behind the G test key.
 
@@ -11,7 +13,10 @@ Part 1, Guns, was played by Scott on 2026-12-24 ("fighting was smooth") and merg
 **Changes Scott asked for after playing stage 2** (2026-12-24), built on their own branch on top of part 1 and passing their automatic checks. Not tested in game yet:
 - An ore scanner (C). It already accepts buried ore, which doesn't exist yet.
 - Free placing (V) next to the build grid, so pieces can touch and turn any way.
-- Wall pieces picked by hand (3 again for the next): straight, corner, T, cross and gate. On the grid, the last plain wall of a run turns the corner when you carry on beside it, and nothing else changes shape: a wall inside a square stays plain, and so does any piece picked by hand. R overrides it. Placed freely, a piece joins only the end or side it is aimed at. Old saves turn into the matching pieces.
+- Wall pieces picked by hand (the mouse wheel, or 3 again): straight, corner, T, cross and gate. From above, Ctrl and the wheel zooms while a wall is in hand. On the grid, the last plain wall of a run turns the corner when you carry on beside it, and nothing else changes shape: a wall inside a square stays plain, and so does any piece picked by hand. R overrides it. Placed freely, a piece joins only the end or side it is aimed at. Old saves turn into the matching pieces.
+- Holding left-click and dragging lays a whole run of plain walls, with its count and price shown before letting go. R locks a corner while dragging. On the grid runs go square; with V on, each stretch goes at any angle, and its walls overlap a little so the ends meet. Right-click cancels.
+- Repairs cost ore for a smelter and plates for everything else, up to half the price of a new one.
+- E on a gate switches it between opening by itself and staying shut, on foot or from above. Red lights mean it stays shut.
 - Moving the mouse up or down with the wheel held in swoops the overhead camera low or lifts it to look straight down.
 - Holding the mouse wheel in turns the overhead camera. Q and E no longer do.
 
@@ -25,7 +30,7 @@ Mine ore, smelt plates, build a turret and drones, then deal with a Remnant outp
 ## Stages
 1. Camera switch
 2. Outpost: mining, smelter, building, saving
-3. Raid, a shooter first, in five playable parts:
+3. Raid, a shooter first, in five playable parts, with the diggable ground going in between Defense and The neighbor:
    - Guns: rifle, launcher, health, basic gun sounds, a few Scouts to shoot
    - Defense: Breaker, turret, damage and repair, waves 1 and 2
    - The neighbor: one Remnant outpost with guards, which can be destroyed and may hit back

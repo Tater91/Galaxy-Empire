@@ -35,8 +35,9 @@ func setup(tuning: Tuning, world: VerathPatch, player: Player) -> void:
 	_nature = world.obstacles.duplicate()
 	blueprints = Blueprint.catalog(tuning)
 	_place_deposits()
+	var rich := _place_rich_deposits()
 	_nature_and_rocks = world.obstacles.duplicate()
-	state = OutpostState.new(tuning, deposits.size())
+	state = OutpostState.new(tuning, deposits.size(), rich)
 
 
 func load_save(data: Dictionary) -> void:
@@ -60,6 +61,14 @@ func dig(deposit: Deposit) -> bool:
 	var dug := state.dig(deposit.index)
 	_show_deposit(deposit)
 	return dug
+
+
+## How far the closest of your buildings is. Endless when there are none.
+func nearest_building(spot: Vector3) -> float:
+	var result := INF
+	for building: Building in buildings.values():
+		result = minf(result, _flat(building).distance_to(_flat_of(spot)))
+	return result
 
 
 ## Why this can't be built here, in words for the player. Empty when it can.
@@ -91,6 +100,9 @@ func _problem(blueprint: Blueprint, boxes: Array[Footprint], taken: bool) -> Str
 		for thing: Vector3 in _nature:
 			if box.distance_to(Vector2(thing.x, thing.y)) < thing.z:
 				return "A tree or the pod is in the way"
+		for part: Node in get_tree().get_nodes_in_group(RemnantPart.GROUP):
+			if box.distance_to(_flat_of((part as RemnantPart).global_position)) < (part as RemnantPart).body_radius:
+				return "The Remnant outpost is in the way"
 		if box.distance_to(_flat(_player)) < 0.45:
 			return "You are standing there"
 		if blueprint.kind != Blueprint.DRILL and _drop_under(box) > _tuning.steepest_drop:
@@ -307,8 +319,27 @@ func _physics_process(delta: float) -> void:
 	state.tick(delta)
 	for building: Building in buildings.values():
 		if building.state.kind == Blueprint.GATE:
-			var close := building.global_position.distance_to(_player.global_position) < _tuning.gate_opens_within
-			building.move_door(close, _tuning.gate_speed * delta)
+			building.move_door(_should_open(building), _tuning.gate_speed * delta)
+
+
+func _should_open(gate: Building) -> bool:
+	var spot := _player.global_position
+	if gate.state.stays_shut:
+		# Never close on someone standing in it.
+		return gate.is_open() and gate.in_doorway(spot, Player.RADIUS)
+	return gate.global_position.distance_to(spot) < _tuning.gate_opens_within
+
+
+## The nearest gate a look passes through. An open gate's door is down in the ground, and a
+## shut one is low enough to look over, so there is often nothing solid to hit.
+func gate_on(from: Vector3, to: Vector3) -> Building:
+	var nearest: Building = null
+	for building: Building in buildings.values():
+		if building.state.kind != Blueprint.GATE or not building.doorway_on(from, to):
+			continue
+		if nearest == null or from.distance_to(building.global_position) < from.distance_to(nearest.global_position):
+			nearest = building
+	return nearest
 
 
 func _spawn(building: BuildingState) -> void:
@@ -317,6 +348,8 @@ func _spawn(building: BuildingState) -> void:
 	add_child(node)
 	node.position = spot_for(state.center_of(building))
 	node.setup(building)
+	if building.kind == Blueprint.DRILL:
+		building.rich = deposits.any(func(deposit: Deposit) -> bool: return deposit.rich and _flat(deposit).distance_to(state.center_of(building)) < 1.0)
 	node.reset_physics_interpolation()
 	node.show_label(_from_above)
 	_world.clear_plants(node.position, (blueprint.size.length() if building.free else blueprint.squares * Blueprint.GRID) * 0.5 + 0.3)
@@ -415,7 +448,7 @@ func _deposit_touching(piece: Footprint) -> Deposit:
 
 
 func _show_deposit(deposit: Deposit) -> void:
-	deposit.show_left(float(state.deposits[deposit.index]) / _tuning.deposit_ore)
+	deposit.show_left(float(state.deposits[deposit.index]) / state.deposit_sizes[deposit.index])
 
 
 ## A few in the clearing to start on, the rest out in the jungle. Always on grid corners
@@ -431,13 +464,35 @@ func _place_deposits() -> void:
 		var spot := (Vector2.from_angle(random.randf() * TAU) * away / Blueprint.GRID).round() * Blueprint.GRID
 		if not _good_deposit_spot(spot):
 			continue
-		var deposit := Deposit.new()
-		add_child(deposit)
-		deposit.position = spot_for(spot)
-		deposit.setup(deposits.size())
-		deposit.reset_physics_interpolation()
-		deposits.append(deposit)
-		_world.obstacles.append(Vector3(spot.x, spot.y, Deposit.ROCK_RADIUS))
+		_add_deposit(spot, false)
+
+
+## Rich ore just inside the guards' reach, so working it means dealing with them first.
+## Returns how many there are.
+func _place_rich_deposits() -> int:
+	var spots := _world.open_spots(RemnantPost.REACH)
+	if spots.is_empty():
+		return 0
+	var middle := _flat_of(spots[0])
+	var before := deposits.size()
+	for ring: float in [17.0, 19.0, 21.0]:
+		for i: int in 32:
+			if deposits.size() - before >= _tuning.deposits_rich:
+				break
+			var spot := ((middle + Vector2.from_angle(i * TAU / 32.0) * ring) / Blueprint.GRID).round() * Blueprint.GRID
+			if maxf(absf(spot.x), absf(spot.y)) < _world.half_size - 16.0 and _good_deposit_spot(spot):
+				_add_deposit(spot, true)
+	return deposits.size() - before
+
+
+func _add_deposit(spot: Vector2, rich: bool) -> void:
+	var deposit := Deposit.new()
+	add_child(deposit)
+	deposit.position = spot_for(spot)
+	deposit.setup(deposits.size(), rich)
+	deposit.reset_physics_interpolation()
+	deposits.append(deposit)
+	_world.obstacles.append(Vector3(spot.x, spot.y, Deposit.ROCK_RADIUS))
 
 
 func _good_deposit_spot(spot: Vector2) -> bool:
@@ -450,4 +505,8 @@ func _good_deposit_spot(spot: Vector2) -> bool:
 
 
 static func _flat(thing: Node3D) -> Vector2:
-	return Vector2(thing.position.x, thing.position.z)
+	return _flat_of(thing.position)
+
+
+static func _flat_of(spot: Vector3) -> Vector2:
+	return Vector2(spot.x, spot.z)

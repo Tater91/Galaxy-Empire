@@ -175,6 +175,7 @@ func _check_wall_pieces() -> void:
 	_check("3 steps through all five pieces", str(names) == str([Blueprint.WALL, Blueprint.WALL_CORNER, Blueprint.WALL_T, Blueprint.WALL_CROSS, Blueprint.GATE]))
 	await _tap(KEY_3)
 	_check("and back to straight", game.builder.chosen == wall)
+	await _check_wheel(wall)
 	# A closed square of 3 by 3 with a wall in the middle: the case that went wrong.
 	var before := state.buildings.size()
 	for x: int in 3:
@@ -200,8 +201,248 @@ func _check_wall_pieces() -> void:
 		game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
 	_check("taking them down gives every plate back", state.plates == 200 and state.buildings.size() == before)
 	await _check_runs(wall, square)
+	await _check_dragging(wall, square)
 	await _check_joining(wall, wall.center_of(square))
 	await _check_gate(square)
+
+
+## With a wall in hand the wheel picks its shape. With Ctrl, or no wall, it zooms as before.
+func _check_wheel(wall: Blueprint) -> void:
+	var before := game.view._zoom_wanted
+	var zoom := before
+	var names_by_wheel: Array[StringName] = []
+	for i: int in 5:
+		await _wheel(MOUSE_BUTTON_WHEEL_DOWN)
+		names_by_wheel.append(game.builder.chosen.kind)
+	_check("the wheel goes through all five shapes and around", str(names_by_wheel) == str([Blueprint.WALL_CORNER, Blueprint.WALL_T, Blueprint.WALL_CROSS, Blueprint.GATE, Blueprint.WALL]))
+	await _wheel(MOUSE_BUTTON_WHEEL_UP)
+	_check("rolling the other way goes back", game.builder.chosen.kind == Blueprint.GATE)
+	await _wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	_check("the camera stays put meanwhile", is_equal_approx(game.view._zoom_wanted, zoom))
+	await _shot("14_wheel_shapes")
+	await _wheel(MOUSE_BUTTON_WHEEL_DOWN, true)
+	_check("Ctrl and the wheel zooms with a wall in hand", game.view._zoom_wanted > zoom and game.builder.chosen == wall)
+	await _wheel(MOUSE_BUTTON_WHEEL_UP, true)
+	await _tap(KEY_4)
+	zoom = game.view._zoom_wanted
+	await _wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	_check("with a lamp in hand the wheel zooms", game.view._zoom_wanted > zoom and game.builder.chosen.kind == Blueprint.LAMP)
+	game.view._zoom_wanted = before
+	await _wait(0.6)
+	await _tap(KEY_3)
+
+
+## Holds the button and drags. Lets go at the end unless told not to.
+func _drag_run(from: Vector2, to: Vector2, let_go: bool = true) -> void:
+	await _point(_screen(from))
+	await _wait(0.05)
+	_button(MOUSE_BUTTON_LEFT, _screen(from), true)
+	await _wait(0.05)
+	await _point(_screen(to))
+	await _wait(0.1)
+	if let_go:
+		_button(MOUSE_BUTTON_LEFT, _screen(to), false)
+		await _wait(0.1)
+
+
+## Long runs of wall: hold, drag, let go.
+func _check_dragging(wall: Blueprint, square: Vector2i) -> void:
+	var state := game.outpost.state
+	var before := state.buildings.size()
+	var at := func(x: int, z: int) -> Vector2: return wall.center_of(square + Vector2i(x, z))
+	state.plates = 100
+	game.builder.turns = 0
+	if game.builder.free:
+		await _tap(KEY_V)
+	if game.builder.chosen != wall:
+		await _tap(KEY_3)
+	# The other way from how it is turned, so the run has to turn it.
+	await _drag_run(at.call(0, 0), at.call(0, 2), false)
+	_check("nothing is built while you hold", state.buildings.size() == before and state.plates == 100)
+	_check("the count and price show first (%s)" % game.hud._tag.text, game.hud._tag.visible and game.hud._tag.text == "3 walls, 6 plates")
+	await _wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	_check("the wheel doesn't change the wall halfway", game.builder.chosen == wall and game.builder.run != null)
+	_click(_screen(at.call(0, 2)), MOUSE_BUTTON_RIGHT)
+	await _wait(0.05)
+	_button(MOUSE_BUTTON_LEFT, _screen(at.call(0, 2)), false)
+	await _wait(0.05)
+	_check("right-click drops it and keeps the wall in hand", state.buildings.size() == before and game.builder.chosen == wall)
+	await _drag_run(at.call(0, 0), at.call(0, 2))
+	_check("letting go builds the run", state.buildings.size() == before + 3 and state.plates == 94)
+	_check("all of it straight and in line", _run_kinds(before) == [Blueprint.WALL, Blueprint.WALL, Blueprint.WALL] and state.buildings[before].turns % 2 == 1)
+	# From the last wall sideways, starting on the wall itself.
+	await _drag_run(at.call(0, 2), at.call(2, 2), false)
+	_check("the corner shows while you drag", game.outpost.buildings[state.buildings[before + 2]]._model.mesh.get_aabb().size.z > 1.2)
+	await _shot("16_dragging_a_run")
+	_button(MOUSE_BUTTON_LEFT, _screen(at.call(2, 2)), false)
+	await _wait(0.1)
+	_check("starting on the last wall carries on and turns the corner", state.buildings.size() == before + 5 and state.buildings[before + 2].kind == Blueprint.WALL_CORNER)
+	await _drag_run(at.call(2, 2), at.call(2, 0))
+	_check("and again", state.buildings.size() == before + 7 and state.buildings[before + 4].kind == Blueprint.WALL_CORNER)
+	# The last side closes the square and meets a wall at both ends.
+	await _drag_run(at.call(1, 0), at.call(0, 0), false)
+	_check("a run stops at what is in the way", game.builder.run.spots.size() == 1 and not game.builder.run.stopped.is_empty())
+	_button(MOUSE_BUTTON_LEFT, _screen(at.call(0, 0)), false)
+	await _wait(0.1)
+	_check("four drags close a square with every end joined", state.buildings.size() == before + 8 and _all_joined(before))
+	await _shot("17_square_from_drags")
+	while state.buildings.size() > before:
+		game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
+	_check("taking it down gives every plate back", state.plates == 100)
+
+	# Walls pointing at both ends: the run turns its own ends to meet them.
+	game.outpost.build(wall, square, 1)
+	game.outpost.build(wall, square + Vector2i(2, 0), 1)
+	await _drag_run(at.call(0, 1), at.call(2, 1))
+	_check("a run turns its own ends to meet walls pointing at it", _run_kinds(before + 2) == [Blueprint.WALL_CORNER, Blueprint.WALL, Blueprint.WALL_CORNER])
+	while state.buildings.size() > before:
+		game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
+
+	state.plates = 5
+	await _drag_run(at.call(0, 0), at.call(2, 0), false)
+	_check("it stops where the plates run out", game.builder.run.words() == "2 walls, 4 plates\nEnds early: You are out of plates")
+	await _shot("18_out_of_plates")
+	_button(MOUSE_BUTTON_LEFT, _screen(at.call(2, 0)), false)
+	await _wait(0.1)
+	_check("and builds the ones you can pay for", state.buildings.size() == before + 2 and state.plates == 1)
+	while state.buildings.size() > before:
+		game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
+	state.plates = 100
+
+	await _tap(KEY_3)
+	await _tap(KEY_V)
+	await _drag_run(at.call(0, 0), at.call(2, 1))
+	var angles := state.buildings.slice(before).map(func(each: BuildingState) -> float: return snappedf(each.angle, 0.01))
+	_check("placing freely, a run goes at any angle", angles.size() >= 2 and angles.count(angles[0]) == angles.size() and absf(angles[0]) > 0.2)
+	_check("with no gap between walls", state.buildings[before].at.distance_to(state.buildings[before + 1].at) < 2.11)
+	while state.buildings.size() > before:
+		game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
+	# A triangle: two locked corners, then back to the start.
+	var tips: Array[Vector2] = [at.call(0, 0), at.call(3, 0) + Vector2(0, 0.7), at.call(1, 2)]
+	await _drag_run(tips[0], tips[1], false)
+	await _tap(KEY_R)
+	await _drag_on(tips[2])
+	await _tap(KEY_R)
+	await _drag_on(tips[0] + Vector2(0.4, 0.3))
+	await _shot("20_free_triangle")
+	_check("a free run closes on its own start", game.builder.run.stopped.is_empty() and game.builder._run_key[0][-1] == game.builder._corners_free[0])
+	var tips_locked: Array[Vector2] = game.builder._corners_free.duplicate()
+	_button(MOUSE_BUTTON_LEFT, _screen(tips[0]), false)
+	await _wait(0.1)
+	await _shot("22_free_triangle_built")
+	_check("a triangle has no gap you could shoot or walk through", state.buildings.size() == before + 10 and _outline_solid(tips_locked, before))
+	while state.buildings.size() > before:
+		game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
+	await _tap(KEY_V)
+
+	# The same on the grid, all in one drag.
+	await _drag_run(at.call(0, 0), at.call(2, 0), false)
+	await _tap(KEY_R)
+	await _drag_on(at.call(2, 2))
+	await _tap(KEY_R)
+	await _drag_on(at.call(0, 2))
+	_check("the whole run is priced, corners included", game.hud._tag.text == "7 walls, 14 plates")
+	await _shot("21_locked_corners")
+	await _tap(KEY_R)
+	await _drag_on(at.call(0, 0))
+	_button(MOUSE_BUTTON_LEFT, _screen(at.call(0, 0)), false)
+	await _wait(0.1)
+	_check("one drag with locked corners closes a square", state.buildings.size() == before + 8 and _run_kinds(before).count(Blueprint.WALL_CORNER) == 4 and _all_joined(before))
+	while state.buildings.size() > before:
+		game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
+	await _drag_run(at.call(0, 0), at.call(2, 0), false)
+	await _tap(KEY_R)
+	await _drag_on(at.call(1, 0))
+	_check("it won't run back over itself", game.builder.run.stopped == "The run crosses itself")
+	_click(_screen(at.call(1, 0)), MOUSE_BUTTON_RIGHT)
+	_button(MOUSE_BUTTON_LEFT, _screen(at.call(1, 0)), false)
+	await _wait(0.1)
+
+	await _drag_run(at.call(0, 0), at.call(2, 0), false)
+	await _tap(KEY_TAB)
+	_check("switching view drops it", not game.builder.dragging() and state.buildings.size() == before)
+	_button(MOUSE_BUTTON_LEFT, _screen(at.call(2, 0)), false)
+	await _wait(1.3)
+	await _drag_on_foot(wall, square)
+	await _tap(KEY_TAB)
+	await _wait(1.3)
+	game.view._focus = game.outpost.spot_for(wall.center_of(square))
+	await _wait(0.2)
+	if game.builder.chosen != null:
+		_click(Vector2(800, 450), MOUSE_BUTTON_RIGHT)
+		await _wait(0.05)
+
+
+func _drag_on_foot(wall: Blueprint, square: Vector2i) -> void:
+	var state := game.outpost.state
+	var before := state.buildings.size()
+	var stood := game.player.position
+	var start := game.outpost.spot_for(wall.center_of(square))
+	game.player.position = start + Vector3(0, 0.1, 4.0)
+	game.player.velocity = Vector3.ZERO
+	game.player.reset_physics_interpolation()
+	await _wait(0.2)
+	_look_at(start)
+	await _wait(0.15)
+	_button(MOUSE_BUTTON_LEFT, Vector2(800, 450), true)
+	await _wait(0.05)
+	_look_at(game.outpost.spot_for(wall.center_of(square + Vector2i(2, 0))))
+	await _wait(0.2)
+	_check("dragging works on foot by looking along the ground", game.builder.run != null and game.builder.run.spots.size() == 3 and game.hud._prompt.text == "3 walls, 6 plates")
+	await _shot("19_dragging_on_foot")
+	_button(MOUSE_BUTTON_LEFT, Vector2(800, 450), false)
+	await _wait(0.1)
+	_check("and builds it", state.buildings.size() == before + 3)
+	while state.buildings.size() > before:
+		game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
+	game.player.position = stood
+	game.player.reset_physics_interpolation()
+
+
+func _drag_on(to: Vector2) -> void:
+	await _point(_screen(to))
+	await _wait(0.1)
+
+
+func _all_joined(from: int) -> bool:
+	var walls := game.outpost.state.buildings.slice(from)
+	var ring := walls.map(func(each: BuildingState) -> Vector2i: return each.square)
+	return walls.all(func(each: BuildingState) -> bool:
+		return game.outpost.state.blueprint_of(each).arms_at(each.facing()).all(func(arm: Vector2) -> bool:
+			return each.square + Vector2i(arm.round()) in ring))
+
+
+## Walks along the lines between these points and looks for a spot no wall covers.
+func _outline_solid(tips: Array[Vector2], from: int) -> bool:
+	var walls := game.outpost.state.buildings.slice(from)
+	for i: int in tips.size():
+		for k: int in 101:
+			var spot := tips[i].lerp(tips[(i + 1) % tips.size()], k / 100.0)
+			if walls.all(func(each: BuildingState) -> bool: return game.outpost.gap_to(each, spot) > 0.01):
+				return false
+	return true
+
+
+func _look_at(target: Vector3) -> void:
+	var toward := target - game.player.eye_transform().origin
+	game.player.look_yaw = atan2(-toward.x, -toward.z)
+	game.player.look_pitch = atan2(toward.y, Vector2(toward.x, toward.z).length())
+
+
+func _run_kinds(from: int) -> Array:
+	return game.outpost.state.buildings.slice(from).map(func(each: BuildingState) -> StringName: return each.kind)
+
+
+func _wheel(button: MouseButton, ctrl: bool = false) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = button
+		event.position = root.get_final_transform() * Vector2(800, 450)
+		event.global_position = event.position
+		event.ctrl_pressed = ctrl
+		event.pressed = down
+		Input.parse_input_event(event)
+	await _wait(0.05)
 
 
 ## Clicks plain walls around a square without ever pressing R, like Scott does.
@@ -323,6 +564,41 @@ func _check_gate(square: Vector2i) -> void:
 	await _shot("9_gate_opening")
 	await _wait(0.5)
 	_check("it opens when you walk up", node._opened == 1.0)
+	_check("an open gate says what E does", game.hud._prompt.visible and "keep it shut" in game.hud._prompt.text)
+	await _tap(KEY_E)
+	await _wait(0.6)
+	_check("E makes it stay shut with you right there", state.stays_shut and node._opened == 0.0 and node._shut_lights.visible)
+	await _shot("15_gate_stays_shut")
+	var tool := game.arms.tool
+	await _tap(KEY_3)
+	await _wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	_check("on foot the wheel picks the shape and leaves the guns alone", game.builder.chosen.kind == Blueprint.WALL_CORNER and game.arms.tool == tool)
+	_click(Vector2(800, 450), MOUSE_BUTTON_RIGHT)
+	await _wait(0.05)
+	await _tap(KEY_E)
+	await _wait(0.6)
+	_check("E again lets it open by itself", not state.stays_shut and node._opened == 1.0)
+	game.player.position = node.position + Vector3(0, 0.1, 0)
+	game.player.velocity = Vector3.ZERO
+	state.stays_shut = true
+	await _wait(0.6)
+	_check("it never closes on you", node._opened == 1.0)
+	game.player.position = node.position + Vector3(0, 0.1, 2.2)
+	game.player.velocity = Vector3.ZERO
+	await _wait(0.6)
+	_check("and shuts once you step out", node._opened == 0.0)
+	var again := OutpostState.new(game.tuning, game.outpost.deposits.size())
+	again.load_save(JSON.parse_string(JSON.stringify(game.outpost.state.to_save())))
+	_check("the switch is saved", again.buildings[-1].stays_shut)
+	await _tap(KEY_TAB)
+	await _wait(1.2)
+	game.view._focus = node.global_position
+	await _wait(0.2)
+	await _point(_screen(game.outpost.state.center_of(state)))
+	await _tap(KEY_E)
+	_check("E works on a gate from above too", not state.stays_shut)
+	await _tap(KEY_TAB)
+	await _wait(1.2)
 	await _hold_key(KEY_W, 0.9)
 	_check("you can walk through", game.player.position.z < node.position.z - 0.8)
 	game.player.position = node.position + Vector3(0, 0.1, -5.0)

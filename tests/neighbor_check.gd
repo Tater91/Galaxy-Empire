@@ -14,6 +14,7 @@ func _run() -> void:
 	_clear_saves()
 	await _start()
 	_build_base()
+	_check_place()
 	await _check_calm()
 	await _check_saving()
 	await _check_coming_close()
@@ -37,26 +38,31 @@ func _build_base() -> void:
 	game.outpost.state.plates = 100
 	game.outpost.build(game.outpost.blueprints[0], Vector2i(6, 0), 0)
 	post = game.post
-	# The game doesn't choose a place for it yet, so stand it in the most open one nearby.
-	var best := Vector3.ZERO
-	var fewest := INF
-	for i: int in 48:
-		var way := Vector2.from_angle(i * TAU / 48.0) * 82.0
-		var spot := game.world.keep_inside(Vector3(way.x, 0, way.y), 30.0)
-		var trees := game.world.obstacles.filter(func(thing: Vector3) -> bool: return Vector2(thing.x - spot.x, thing.y - spot.z).length() < 15.0).size()
-		if trees < fewest and _open_from(spot):
-			fewest = trees
-			best = spot
-	post.stand(best)
 
 
-## True if nothing grows where its buildings go.
-func _open_from(spot: Vector3) -> bool:
-	for plan: Dictionary in RemnantPost.PLAN:
-		var at := plan["at"] as Vector2
-		if game.world.obstacles.any(func(thing: Vector3) -> bool: return Vector2(thing.x - spot.x - at.x, thing.y - spot.z - at.y).length() < thing.z + 2.6):
-			return false
-	return true
+func _check_place() -> void:
+	var away := Vector2(post.position.x, post.position.z).length()
+	_check("the game puts it well away from your start (%.0f m)" % away, post.standing and away > 70.0 and away < 85.0)
+	_check("no tree grows through a building", post.parts.all(func(part: RemnantPart) -> bool:
+		return not game.world.obstacles.any(func(thing: Vector3) -> bool: return thing != post._things[part] and Vector2(thing.x - part.global_position.x, thing.y - part.global_position.z).length() < thing.z + part.body_radius)))
+	var rich := game.outpost.deposits.filter(func(each: Deposit) -> bool: return each.rich)
+	_check("two rich ore rocks inside the guards' reach", rich.size() == 2 and rich.all(func(each: Deposit) -> bool: return each.position.distance_to(post.position) < game.tuning.post_guarded_within + 2.0))
+	_check("they hold three times the ore", game.outpost.state.deposits[rich[0].index] == game.tuning.deposit_ore * 3 and game.outpost.state.deposits[0] == game.tuning.deposit_ore)
+	var drill := game.outpost.blueprints.filter(func(each: Blueprint) -> bool: return each.kind == Blueprint.DRILL)[0] as Blueprint
+	_stand(Vector2(0, 2))
+	for rock: Deposit in [rich[0], game.outpost.deposits[3]]:
+		var square := drill.square_at(Vector2(rock.position.x, rock.position.z))
+		_check("a drill fits on it", game.outpost.problem_with(drill, square).is_empty())
+		game.outpost.build(drill, square, 0)
+	var built := game.outpost.state.buildings.slice(-2)
+	var had: Array[float] = [built[0].ore + built[0].progress, built[1].ore + built[1].progress]
+	game.outpost.state.tick(1.0)
+	_check("and digs twice as fast there", built[0].rich and not built[1].rich and is_equal_approx(built[0].ore + built[0].progress - had[0], 2.0 * (built[1].ore + built[1].progress - had[1])))
+	for each: BuildingState in built:
+		game.outpost.remove(game.outpost.buildings[each])
+	game.outpost.state.ore = 100
+	game.outpost.state.plates = 100
+	_check("you can't build through the core", game.outpost.problem_with_free(game.outpost.blueprints[4], Vector2(post.position.x, post.position.z), 0.0) == "The Remnant outpost is in the way")
 
 
 func _way_out() -> Vector2:
@@ -180,6 +186,10 @@ func _check_old_raid_save() -> void:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(save_at))
 	data.erase("post")
 	data["step"] = "HOLD"
+	# From before there were rich rocks, and with a base right where the outpost likes to stand.
+	(data["outpost"]["deposits"] as Array).resize(16)
+	var liked := game.world.open_spots(RemnantPost.REACH)[0]
+	data["outpost"]["buildings"] = [{"kind": "smelter", "free": true, "square": [0, 0], "at": [liked.x, liked.z], "angle": 0.0}]
 	data["raid"] = {"won": 2, "noticed": true, "left": 0.0, "side": [40.0, 30.0]}
 	_clear_saves()
 	var file := FileAccess.open(save_at, FileAccess.WRITE)
@@ -188,6 +198,8 @@ func _check_old_raid_save() -> void:
 	await _start()
 	await _wait(0.5)
 	_check("a save from the middle of a countdown still loads", game.raid.raids_won == 2 and game.outpost.state.buildings.size() == 1 and not game.fight.active and game.raid.phase == Raid.Phase.QUIET)
+	_check("the outpost goes up, but not on top of your base (%.0f m)" % game.outpost.nearest_building(game.post.position), game.post.standing and game.outpost.nearest_building(game.post.position) > 45.0)
+	_check("and the new rich rocks are full", game.outpost.state.deposits[-1] == game.tuning.deposit_ore * 3)
 	_check("and moves on to the outpost task", game.step == Game.Step.TURRET or game.step == Game.Step.NEIGHBOR)
 
 

@@ -56,6 +56,11 @@ extends Resource
 @export var deposit_ore: int = 120
 @export var deposits_near: int = 3
 @export var deposits_far: int = 13
+## Rich ore rocks close to the Remnant outpost, inside the reach of its guards.
+@export var deposits_rich: int = 2
+## How many times more a rich rock holds, and how many times faster a drill on it works.
+@export var rich_holds: int = 3
+@export var rich_speed: float = 2.0
 
 @export_group("Scanner")
 ## How far the pulse reaches, in meters, and how many seconds it takes to get there.
@@ -87,6 +92,11 @@ extends Resource
 @export var drill_plates: int = 12
 @export var wall_plates: int = 2
 @export var gate_plates: int = 4
+## The most walls you can drag out in one go, and how far off you can aim while you do it on foot.
+@export var drag_longest: int = 40
+@export var drag_reach: float = 60.0
+## Placing freely, a stretch this close to a 45 degree line is pulled straight.
+@export var drag_straightens_within: float = 4.0
 ## A gate opens when you are this close to it.
 @export var gate_opens_within: float = 2.8
 @export var gate_speed: float = 4.0

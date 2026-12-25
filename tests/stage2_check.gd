@@ -45,7 +45,7 @@ func _start() -> void:
 
 
 func _check_digging() -> void:
-	var wanted := game.tuning.deposits_near + game.tuning.deposits_far
+	var wanted := game.tuning.deposits_near + game.tuning.deposits_far + game.tuning.deposits_rich
 	_check("all %d ore rocks found a place" % wanted, game.outpost.deposits.size() == wanted)
 	var rock := game.outpost.deposits[0]
 	await _face(rock.position + Vector3(0, 0.5, 0), 3.2)

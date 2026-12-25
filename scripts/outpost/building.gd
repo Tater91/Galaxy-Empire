@@ -8,6 +8,7 @@ const TRIM := Color(0.85, 0.45, 0.20)
 const HOT := Color(1.0, 0.45, 0.10)
 const FOOTING: float = 1.4
 const GATE_LIGHT := Color(0.35, 0.95, 0.80)
+const SHUT_LIGHT := Color(1.0, 0.30, 0.25)
 const DOOR_DROP: float = 1.42
 
 var state: BuildingState
@@ -30,6 +31,8 @@ var _age: float = 0.0
 var _door: MeshInstance3D
 var _door_shape: CollisionShape3D
 var _opened: float = 0.0
+## Red covers over a gate's lights, shown while it is set to stay shut.
+var _shut_lights: MeshInstance3D
 
 
 func setup(new_state: BuildingState) -> void:
@@ -230,6 +233,11 @@ func _add_door() -> void:
 	_door = MeshKit.instance(door_model())
 	add_child(_door)
 	_door_shape = _solid(Vector3(1.4, 1.4, 0.3), Vector3(0, 0.7, 0))
+	var red := MeshKit.new()
+	for side: float in [-1.0, 1.0]:
+		red.box(Vector3(side * 0.85, 1.45, 0), Vector3(0.16, 0.20, 0.62), SHUT_LIGHT, 0.9)
+	_shut_lights = MeshKit.instance(red.finish())
+	add_child(_shut_lights)
 
 
 static func door_model() -> ArrayMesh:
@@ -247,6 +255,23 @@ func move_door(open: bool, amount: float) -> void:
 	_opened = move_toward(_opened, 1.0 if open else 0.0, amount)
 	_door.position.y = -DOOR_DROP * _opened
 	_door_shape.position.y = 0.7 + _door.position.y
+	_shut_lights.visible = state.stays_shut
+
+
+## True for a gate that is all or partly open.
+func is_open() -> bool:
+	return _opened > 0.0
+
+
+## Whether something this wide is standing in a gate, where the door would come up under it.
+func in_doorway(spot: Vector3, radius: float) -> bool:
+	var inside := to_local(spot)
+	return absf(inside.x) < 1.0 and absf(inside.z) < radius
+
+
+## Whether a line passes through the opening of a gate.
+func doorway_on(from: Vector3, to: Vector3) -> bool:
+	return AABB(Vector3(-1.0, 0, -0.25), Vector3(2.0, 1.8, 0.5)).intersects_segment(to_local(from), to_local(to)) != null
 
 
 func _add_fire() -> void:

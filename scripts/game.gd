@@ -7,6 +7,9 @@ extends Node3D
 
 enum Step { WALK, LIFT, PICK, SEND, DROP, SCAN, DIG, SMELTER, LOAD, DRILL, WALLS, GUNS, CALL, FIGHT, TURRET, NEIGHBOR, DONE }
 
+## How far the Remnant outpost stays from you and your buildings when it first goes up.
+const POST_KEEPS_OFF: float = 45.0
+
 const TASKS: Dictionary[Step, String] = {
 	Step.WALK: "Look around with the mouse and walk with W A S D",
 	Step.LIFT: "Press Tab to lift the camera",
@@ -86,6 +89,7 @@ func _ready() -> void:
 	scanner.setup(tuning)
 	scanner.add_source(outpost.ore_finds)
 	_load_game()
+	_place_post()
 	scan_hud.setup(scanner, player, view)
 	test_list.setup()
 	fight_hud.setup(tuning, player, arms, fight, raid, post, view)
@@ -125,8 +129,10 @@ func _process(delta: float) -> void:
 	if fight.active:
 		status += "\nRaiders left: %d" % fight.raiders.size()
 	hud.show_status(status)
-	hud.show_choice(builder.chosen, outpost.state, builder.free)
+	hud.show_choice(builder.chosen, outpost.state, builder.free, builder.dragging())
 	hud.show_prompt(_prompt())
+	var pricing := builder.run != null and view.overhead and not get_tree().paused
+	hud.show_tag(builder.run.words() if pricing else "", view.aim_point())
 	if get_tree().paused:
 		return
 	_repair(delta)
@@ -138,6 +144,8 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_released(&"dig"):
 		_let_go()
+		if builder.dragging():
+			hud.show_note(builder.release())
 	if event.is_action_released(&"turn_camera"):
 		view.stop_turning()
 	if event.is_action_pressed(&"menu"):
@@ -373,12 +381,14 @@ func _load_game() -> void:
 	if look.size() == 2:
 		player.look_yaw = look[0]
 		player.look_pitch = clampf(look[1], -Player.LOOK_LIMIT, Player.LOOK_LIMIT)
-	var saved: Variant = data.get("outpost")
-	if saved is Dictionary:
-		outpost.load_save(saved as Dictionary)
+	# Before the outpost, or the turrets coming back would count as the first one ever built.
 	var raid_data: Variant = data.get("raid")
 	if raid_data is Dictionary:
 		raid.load_save(raid_data as Dictionary)
+	var saved: Variant = data.get("outpost")
+	if saved is Dictionary:
+		outpost.load_save(saved as Dictionary)
+	# After your buildings, so its guards find room around them.
 	var post_data: Variant = data.get("post")
 	if post_data is Dictionary:
 		post.load_save(post_data as Dictionary)
@@ -395,6 +405,21 @@ func _load_game() -> void:
 	var order := SaveFile.numbers(data, "drone_order")
 	if order.size() == 2:
 		drone.order_move(world.on_ground(order[0], order[1]))
+
+
+## Finds the Remnant outpost a place the first time, well away from you and what you built.
+func _place_post() -> void:
+	if post.standing or post.fallen:
+		return
+	var spots := world.open_spots(RemnantPost.REACH)
+	if spots.is_empty():
+		push_warning("No room for the Remnant outpost")
+		return
+	for spot: Vector3 in spots:
+		if spot.distance_to(player.position) > POST_KEEPS_OFF and outpost.nearest_building(spot) > POST_KEEPS_OFF:
+			post.stand(spot)
+			return
+	post.stand(spots[0])
 
 
 func _start_over() -> void:
@@ -430,6 +455,14 @@ func _building_input(event: InputEvent) -> bool:
 	if event.is_action_pressed(&"free_place"):
 		builder.toggle_free()
 		return true
+	# While dragging, the turn key locks a corner instead.
+	if builder.dragging() and event.is_action(&"rotate_piece"):
+		if event.is_pressed() and not event.is_echo():
+			var trouble := builder.lock_corner()
+			hud.show_note(trouble)
+			if trouble.is_empty():
+				sounds.play(&"swap", -8.0)
+		return true
 	# Placing freely, holding the key keeps it turning.
 	if event.is_action_pressed(&"rotate_piece", builder.free):
 		builder.turn()
@@ -438,12 +471,25 @@ func _building_input(event: InputEvent) -> bool:
 	if click == null or not click.pressed:
 		return false
 	if click.button_index == MOUSE_BUTTON_LEFT:
-		var problem := builder.place()
-		hud.show_note(problem)
+		hud.show_note(builder.press())
 		return true
 	if click.button_index == MOUSE_BUTTON_RIGHT:
-		builder.put_away()
+		# During a drag it only drops the run, and the wall stays in hand.
+		if not builder.stop_drag():
+			builder.put_away()
 		return true
+	return _wheel_shape(click)
+
+
+## The wheel changes the shape of the wall in hand. From above it would zoom, so there Ctrl
+## and the wheel still does, and so does the wheel while it is held in to turn the camera.
+func _wheel_shape(click: InputEventMouseButton) -> bool:
+	if view.turning or (view.overhead and click.ctrl_pressed):
+		return false
+	if click.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		return builder.step_shape(1)
+	if click.button_index == MOUSE_BUTTON_WHEEL_UP:
+		return builder.step_shape(-1)
 	return false
 
 
@@ -459,8 +505,19 @@ func _take_down(building: Building) -> void:
 
 func _use() -> void:
 	var building := hand_drill.looking_at(tuning.use_reach) as Building
-	if building != null and not outpost.state.use(building.state):
+	if building == null:
+		return
+	if building.state.kind == Blueprint.GATE:
+		_set_gate(building)
+	elif not outpost.state.use(building.state):
 		hud.show_note("Nothing to move yet")
+
+
+## Works on foot and from above.
+func _set_gate(gate: Building) -> void:
+	outpost.state.use(gate.state)
+	sounds.play(&"swap", -8.0)
+	hud.show_note("This gate now stays shut" if gate.state.stays_shut else "This gate now opens by itself")
 
 
 ## Words for whatever you are aiming at, or why a piece won't fit.
@@ -468,15 +525,20 @@ func _prompt() -> String:
 	if get_tree().paused:
 		return ""
 	if builder.chosen != null:
-		return builder.problem
-	if view.overhead or player.down:
+		if builder.run == null:
+			return builder.problem
+		return "" if view.overhead else builder.run.words()
+	if view.overhead:
+		var pointed := builder.building_aimed_at()
+		return _building_words(pointed.state) if pointed != null and pointed.state.kind == Blueprint.GATE else ""
+	if player.down:
 		return ""
 	var thing := hand_drill.looking_at(tuning.use_reach)
 	if thing is Deposit:
 		var left := outpost.state.deposits[(thing as Deposit).index]
 		if arms.tool != Arms.Tool.DRILL:
 			return "Press Q until you hold the drill to dig here"
-		return "Hold left-click to dig   (%d left)" % left if left > 0 else "Dug out. A drill can still reach the ore below"
+		return "%sold left-click to dig   (%d left)" % ["Rich ore. H" if (thing as Deposit).rich else "H", left] if left > 0 else "Dug out. A drill can still reach the ore below"
 	if not thing is Building:
 		return ""
 	var words := _building_words((thing as Building).state)
@@ -499,7 +561,7 @@ func _repair_words(state: BuildingState) -> String:
 
 func _building_words(state: BuildingState) -> String:
 	if state.kind == Blueprint.DRILL:
-		return "Feeding the smelter" if state.feeds != null else "E: take %d ore   (no smelter close enough to feed)" % state.ore
+		return ("Rich ore: feeding the smelter twice as fast" if state.rich else "Feeding the smelter") if state.feeds != null else "E: take %d ore   (no smelter close enough to feed)" % state.ore
 	if state.kind == Blueprint.SMELTER:
 		var offers: Array[String] = []
 		if state.plates > 0:
@@ -508,6 +570,8 @@ func _building_words(state: BuildingState) -> String:
 			offers.append("put in %d ore" % outpost.state.room_for_ore(state))
 		var inside := "%d ore, %d plates inside" % [state.ore, state.plates]
 		return inside if offers.is_empty() else "%s\nE: %s" % [inside, ", ".join(offers)]
+	if state.kind == Blueprint.GATE:
+		return "Stays shut\nE: let it open by itself" if state.stays_shut else "Opens by itself\nE: keep it shut"
 	return ""
 
 
@@ -544,6 +608,11 @@ func _overhead_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"find_me"):
 		view.find_player()
 		return
+	if event.is_action_pressed(&"use"):
+		var building := builder.building_aimed_at()
+		if building != null and building.state.kind == Blueprint.GATE:
+			_set_gate(building)
+		return
 	if event.is_action_pressed(&"turn_camera"):
 		view.start_turning()
 		return
@@ -571,6 +640,7 @@ func _on_view_changed(overhead: bool) -> void:
 	outpost.show_from_above(overhead)
 	fight.show_from_above(overhead)
 	_let_go()
+	builder.stop_drag()
 	_update_mouse()
 	if overhead:
 		_finish_step(Step.WALK)
@@ -590,6 +660,7 @@ func _set_paused(paused: bool) -> void:
 		settings.save_to_disk()
 	elif paused and not get_tree().paused:
 		_let_go()
+		builder.stop_drag()
 		view.stop_turning()
 		save_game()
 	get_tree().paused = paused

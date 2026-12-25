@@ -10,20 +10,24 @@ var ore_loaded: int = 0
 var plates_taken: int = 0
 ## Hand-diggable ore left in each deposit.
 var deposits: Array[int] = []
+## What each deposit held to begin with.
+var deposit_sizes: Array[int] = []
 var buildings: Array[BuildingState] = []
 
 var _tuning: Tuning
 var _blueprints: Dictionary[StringName, Blueprint] = {}
 
 
-func _init(tuning: Tuning, deposit_count: int) -> void:
+func _init(tuning: Tuning, deposit_count: int, rich_count: int = 0) -> void:
 	_tuning = tuning
 	for blueprint: Blueprint in Blueprint.catalog(tuning):
 		_blueprints[blueprint.kind] = blueprint
 		for shape: Blueprint in blueprint.shapes:
 			_blueprints[shape.kind] = shape
+	# The rich ones come last, so the rest keep their numbers in older saves.
 	for i: int in deposit_count:
-		deposits.append(tuning.deposit_ore)
+		deposit_sizes.append(tuning.deposit_ore * (tuning.rich_holds if i >= deposit_count - rich_count else 1))
+	deposits = deposit_sizes.duplicate()
 
 
 func blueprint_of(building: BuildingState) -> Blueprint:
@@ -166,7 +170,8 @@ func room_for_ore(smelter: BuildingState) -> int:
 	return mini(ore, _tuning.smelter_holds - smelter.ore)
 
 
-## Empties a machine into your pack, and tops a smelter up with ore. False if nothing moved.
+## Empties a machine into your pack, tops a smelter up with ore, or flips a gate between
+## opening by itself and staying shut. False if nothing happened.
 func use(building: BuildingState) -> bool:
 	var moved := 0
 	if building.kind == Blueprint.SMELTER:
@@ -183,6 +188,9 @@ func use(building: BuildingState) -> bool:
 		moved += building.ore
 		ore += building.ore
 		building.ore = 0
+	elif building.kind == Blueprint.GATE:
+		building.stays_shut = not building.stays_shut
+		return true
 	return moved > 0
 
 
@@ -198,7 +206,7 @@ func tick(delta: float) -> void:
 func _run_drill(drill: BuildingState, delta: float) -> void:
 	drill.working = drill.ore < _tuning.drill_holds
 	if drill.working:
-		drill.progress += delta / _tuning.drill_time
+		drill.progress += delta / _tuning.drill_time * (_tuning.rich_speed if drill.rich else 1.0)
 		if drill.progress >= 1.0:
 			drill.progress -= 1.0
 			drill.ore += 1
@@ -240,7 +248,7 @@ func load_save(data: Dictionary) -> void:
 	plates_taken = SaveFile.whole(data, "plates_taken")
 	var left := SaveFile.numbers(data, "deposits")
 	for i: int in mini(left.size(), deposits.size()):
-		deposits[i] = clampi(int(left[i]), 0, _tuning.deposit_ore)
+		deposits[i] = clampi(int(left[i]), 0, deposit_sizes[i])
 	buildings.clear()
 	var saved: Variant = data.get("buildings")
 	if saved is Array:
@@ -294,6 +302,7 @@ func _load_building(entry: Dictionary) -> void:
 	building.turns = posmod(SaveFile.whole(entry, "turns"), 4)
 	if kind == Blueprint.WALL_CORNER and entry.has("straight_turns"):
 		building.straight_turns = posmod(SaveFile.whole(entry, "straight_turns"), 4)
+	building.stays_shut = kind == Blueprint.GATE and entry.get("stays_shut") == true
 	var at := SaveFile.numbers(entry, "at")
 	if at.size() == 2:
 		building.free = true

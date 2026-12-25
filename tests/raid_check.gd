@@ -146,7 +146,9 @@ func _check_repair_prices() -> void:
 	var state := game.outpost.state
 	var had := Vector2i(state.ore, state.plates)
 	var smelter := state.buildings[0]
-	var full := smelter.health
+	# Stray shots from the wave before may have chipped it already.
+	var full := state.blueprint_of(smelter).health
+	print("      the smelter was at %.0f%% before this" % (smelter.health / full * 100.0))
 	smelter.health = full * 0.01
 	state.ore = 0
 	_check("no ore, no repair", not state.repair(smelter, 50.0) and game._repair_words(smelter) == "Repair needs 10 ore. You have none")
@@ -211,8 +213,12 @@ func _check_second_wave() -> void:
 	await _wait(0.2)
 	_check("the raid is won", game.raid.phase == Raid.Phase.QUIET and game.raid.raids_won == 1)
 	_check("the outpost task is still there", game.step == Game.Step.NEIGHBOR)
+	game.outpost.build(_piece(Blueprint.TURRET), _open_square(_piece(Blueprint.TURRET), Vector2(20, 6)), 0)
+	game.save_game()
 	await _start()
 	_check("the win was saved", game.raid.raids_won == 1)
+	_check("coming back to a base with a turret doesn't call a raid", game.outpost.state.count(Blueprint.TURRET) > 0 and game.raid.phase == Raid.Phase.QUIET)
+	game.outpost.remove(game.outpost.buildings[game.outpost.state.buildings[-1]])
 
 
 ## Lets a Breaker loose on the base with nobody stopping it.
@@ -271,7 +277,7 @@ func _check_breaker_march() -> void:
 	_check("what still stands is yours", state.count(Blueprint.TURRET) == 1)
 	await _shot("8_lost")
 	await _wait(Raider.LEAVE_TIME + 0.5)
-	_check("the raiders leave", game.fight.get_children().filter(func(each: Node) -> bool: return each is Raider).is_empty())
+	_check("the raiders leave", game.fight.get_children().filter(func(each: Node) -> bool: return each is Raider and not game.fight.calm.has(each)).is_empty())
 	await _tap(KEY_G)
 	await _wait(0.1)
 	_check("no raid until you have a smelter again", game.raid.phase == Raid.Phase.QUIET and not game.fight.active)

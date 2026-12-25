@@ -64,7 +64,13 @@ func setup(tuning: Tuning, outpost: Outpost, view: ViewSwitch) -> void:
 
 ## The deposit or building you are close to and looking at.
 func looking_at(reach: float) -> Node3D:
-	return _look(reach).get("collider") as Node3D
+	var hit := _look(reach)
+	var thing := hit.get("collider") as Node3D
+	if thing is Deposit or thing is Building:
+		return thing
+	var eye := _view.camera.global_transform
+	var gate := _outpost.gate_on(eye.origin, hit.get("position", eye.origin - eye.basis.z * reach))
+	return gate if gate != null else thing
 
 
 func _physics_process(delta: float) -> void:

@@ -32,7 +32,7 @@ func _init(taken: Dictionary[Vector2i, BuildingState], new_kind: StringName, squ
 			var beside: BuildingState = _taken.get(square + SIDES[side])
 			var arm := _loose_arm(beside, side)
 			if arm >= 0:
-				bends[beside] = _corner_turns(arm, (side + 2) % 4)
+				bends[beside] = corner_turns(arm, (side + 2) % 4)
 
 
 func _follow(square: Vector2i) -> void:
@@ -46,11 +46,26 @@ func _follow(square: Vector2i) -> void:
 			run_sides.append(side)
 	if ends.size() == 2 and (ends[1] - ends[0]) % 2 == 1 and kind == Blueprint.WALL:
 		kind = Blueprint.WALL_CORNER
-		turns = _corner_turns(ends[0], ends[1])
+		turns = corner_turns(ends[0], ends[1])
 	elif not ends.is_empty():
 		turns = ends[0]
 	elif not run_sides.is_empty():
 		turns = run_sides[0]
+
+
+## For one end of a dragged run that carries on to the `onward` side. Becomes a corner if a
+## wall beside it points at its square and nothing meets it straight on. True if it did.
+func corner_toward(square: Vector2i, onward: int) -> bool:
+	var back := (onward + 2) % 4
+	var behind: BuildingState = _taken.get(square + SIDES[back])
+	if kind != Blueprint.WALL or _reaches(behind, onward) or (behind != null and bends.has(behind)):
+		return false
+	for side: int in [(onward + 1) % 4, (onward + 3) % 4]:
+		if _reaches(_taken.get(square + SIDES[side]), (side + 2) % 4):
+			kind = Blueprint.WALL_CORNER
+			turns = corner_turns(side, onward)
+			return true
+	return false
 
 
 ## The side where this straight wall is joined, if it is the end of a run and could turn to
@@ -78,5 +93,5 @@ static func _points(any_kind: StringName, any_turns: int, side: int) -> bool:
 
 
 ## A corner piece reaches out to the side it is turned to and the next one around.
-static func _corner_turns(one: int, other: int) -> int:
+static func corner_turns(one: int, other: int) -> int:
 	return one if (one + 1) % 4 == other else other
