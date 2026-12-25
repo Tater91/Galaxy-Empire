@@ -1,5 +1,5 @@
 # GALAXY EMPIRE — Master Game Design Document
-> Version 0.3 | Status: Stage 1, Camera switch
+> Version 0.4 | Status: Stage 1, Camera switch
 > Last Updated: December 2026
 
 ---
@@ -38,6 +38,16 @@ Each stage of development has to be fun at the shorter loops before the longer o
 - Space divided into **sectors** — each a self-contained zone
 - Each sector has unique resources, factions, POIs, dangers
 - Sectors stream in/out as the player travels
+- You fly in first person, and the same key lifts the camera to a top-down view of the whole sector
+- Ships fly freely in every direction. Top-down orders are given on one flat level, so they stay easy to read
+- Mine asteroids, build stations and factories, and run them from either view
+
+### Sector Map (Avorion Model)
+- A square grid, one square per sector, showing what you have found: asteroid fields, stations, factions, your ships
+- Pick a square to jump there, or to send a ship there with a job: move, mine, haul, guard
+- A ship can only jump so far at once. Better drives reach farther
+- Starts as a small grid around Verath in stage 5, and grows into the full galaxy in stage 7
+- Sectors you are not in keep running as simple numbers
 
 ### Planets (Streaming Cell Model)
 - Each planet is a **grid of cells about 2 km across**, laid out as a flat map at first
@@ -46,7 +56,7 @@ Each stage of development has to be fun at the shorter loops before the longer o
 - Feels open world, runs like a managed zone
 - Flying in from space lands you in the cell your trajectory targets
 - A short entry or exit sequence (clouds, heat glow) hides the swap between planet and space
-- True seamless flight comes later, if it earns it
+- This hidden swap is the plan. True seamless flight is only looked at again if the swap feels wrong
 - Cell = battlefield boundary when in RTS mode
 
 ### Planet Types & Biomes
@@ -79,7 +89,7 @@ Each stage of development has to be fun at the shorter loops before the longer o
 | RTS | Command units on map | Large battles, base building, fleet management |
 
 ### Rules
-- RTS view is bounded by the active planet cell or space sector
+- RTS view is bounded by the active planet cell or space sector. The sector map covers everything beyond it
 - Units follow orders while you're in FPS — AI executes your last command
 - You can re-enter FPS as any unit you control (your character or a ship)
 - Your body stays where you left it while you command, and it can be hurt
@@ -102,7 +112,9 @@ Each stage of development has to be fun at the shorter loops before the longer o
 - Automated trade fleets run supply lines between stations
 
 ### Player Economy Tools
-- Found factories and mines
+- Found factories and mines, on planets and in space
+- Mine asteroids by hand, or give a ship the job
+- Build a mine on a large asteroid you have claimed
 - Set up automated trade routes
 - Use spies/scouts to read faction economy status
 - Blockade faction trade lanes to weaken their military
@@ -135,8 +147,8 @@ Each stage of development has to be fun at the shorter loops before the longer o
 ## 🏗️ Building System
 
 ### Two Modes
-1. **Premade Buildings** — Ready-made structures you place whole, for fast empire expansion. Used for bases and factories.
-2. **Block Building** — Design your own ships block by block. Arrives in stage 4. Block-built bases and factories are decided after stage 6.
+1. **Premade Buildings** — Ready-made structures you place whole, for fast empire expansion. Used for bases, factories and space stations.
+2. **Block Building** — Design your own ships block by block. Arrives in stage 4. Block-built bases, factories and stations are decided after stage 6.
 
 ### Structure Types
 | Category | Examples |
@@ -214,12 +226,15 @@ Each stage ends in something playable and answers one question. A "no" means fix
 | 1. Camera switch | Walk around, lift to overhead, order one drone | Does the switch feel good? |
 | 2. Outpost | Mining, smelter, building, saving | Is growing a base fun? |
 | 3. Raid | Weapons, drones, turret, Remnant attack | Do the two views work together in a fight? |
-| 4A. Liftoff | Fly one premade block ship to one space sector and land again | Does flying belong in this game? |
+| Before 4. Moving-world test | A small test that shifts the world around you as you travel | Can we go far without the picture shaking? |
+| 4A. Liftoff | Fly one premade block ship to one space sector, lift to the top-down view there, and land again | Does flying belong in this game? |
 | 4B. Shipyard | Build and change your own ship from blocks | Is building your own ship fun? |
 | 4C. Blueprints | Save designs, build them again, a few premade ships | Do blueprints save you work without killing the fun? |
-| 5. Trade | One station and one automatic supply route | Does the economy give you decisions to make? |
+| 5A. Asteroid mining | Mine by hand with your ship, then give the job to another ship from the top-down view | Is mining in space worth leaving the planet for? |
+| 5B. Space outpost | One station, one factory, one mine on a claimed asteroid, and a Remnant raid in space | Is running a base in space fun in both views? |
+| 5C. Sector map and trade | A small grid of sectors to jump between, and one automatic supply route | Does the economy give you decisions to make? |
 | 6. Rivals | The Remnant expands by itself, then The Free Colonies | Does the world feel alive without you? |
-| 7. Galaxy | More planets, more systems, hyperjump | Does more space mean more fun? |
+| 7. Galaxy | More planets, more systems, hyperjump, the sector map grown to a full galaxy | Does more space mean more fun? |
 | 8. Finish | Art, sound, menus, tuning | Is it worth releasing? |
 
 Stages 1 to 3 make up the first playable piece, **Verath Outpost**.
@@ -260,6 +275,7 @@ Filled in when each one's stage comes up.
 - **Weapons and damage:** stage 3
 - **Player upgrades:** stages 2 and 3
 - **Block size, block list and ship size limit:** stage 4
+- **Sector size:** set by the moving-world test before stage 4
 - **Losing single blocks in a fight, and walking around inside a ship while it flies:** decided after stage 4
 - **Sound:** basic effects as needed, full pass in stage 8
 
