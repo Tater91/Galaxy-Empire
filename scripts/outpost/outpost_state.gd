@@ -302,6 +302,9 @@ func _load_building(entry: Dictionary) -> void:
 	building.turns = posmod(SaveFile.whole(entry, "turns"), 4)
 	if kind == Blueprint.WALL_CORNER and entry.has("straight_turns"):
 		building.straight_turns = posmod(SaveFile.whole(entry, "straight_turns"), 4)
+	for side: float in SaveFile.numbers(entry, "added_sides"):
+		if WallRun.sides_of(building).size() > 2 and int(side) in WallRun.sides_of(building) and not int(side) in building.added_sides:
+			building.added_sides.append(int(side))
 	building.stays_shut = kind == Blueprint.GATE and entry.get("stays_shut") == true
 	var at := SaveFile.numbers(entry, "at")
 	if at.size() == 2:

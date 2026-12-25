@@ -203,6 +203,7 @@ func _check_wall_pieces() -> void:
 	await _check_runs(wall, square)
 	await _check_dragging(wall, square)
 	await _check_joining(wall, wall.center_of(square))
+	await _check_gate_on_corner(square)
 	await _check_gate(square)
 
 
@@ -543,6 +544,81 @@ func _check_joining(wall: Blueprint, at: Vector2) -> void:
 	await _wait(0.05)
 	for i: int in 2:
 		game.outpost.remove(game.outpost.buildings[state.buildings[-1]])
+
+
+## A gate goes in without a gap on any side of a corner, joined up already or not.
+func _check_gate_on_corner(open: Vector2i) -> void:
+	var outpost := game.outpost
+	var state := outpost.state
+	var before := state.buildings.size()
+	var had := state.plates
+	state.plates = 400
+	var wall := _shape(Blueprint.WALL)
+	var gate := _shape(Blueprint.GATE)
+	var middle := open + Vector2i.ONE
+	if game.builder.free:
+		await _tap(KEY_V)
+	while game.builder.chosen != gate:
+		if game.builder.chosen == null:
+			await _tap(KEY_3)
+		else:
+			await _wheel(MOUSE_BUTTON_WHEEL_DOWN)
+	var gaps := PackedStringArray()
+	for joined: bool in [false, true]:
+		for side: int in 4:
+			for turns: int in 4:
+				outpost.build(_shape(Blueprint.WALL_CORNER), middle, 0)
+				if joined:
+					outpost.build(wall, middle + Vector2i.RIGHT, 0)
+					outpost.build(wall, middle + Vector2i.DOWN, 1)
+				var corner: BuildingState = outpost._taken[middle]
+				var square := middle + WallRun.SIDES[side]
+				if not outpost._taken.has(square):
+					outpost.build_plan(outpost.plan_wall(gate, square, turns, false), square)
+					if not _meet(corner, state.buildings[-1], side) or WallRun.sides_of(corner).size() != (2 if side < 2 else 3):
+						gaps.append("%s side %d turns %d" % [joined, side, turns])
+					outpost.remove(outpost.buildings[state.buildings[-1]])
+					if corner.kind != Blueprint.WALL_CORNER or corner.turns != 0:
+						gaps.append("not put back, side %d" % side)
+				while state.buildings.size() > before:
+					outpost.remove(outpost.buildings[state.buildings[-1]])
+	_check("a gate leaves no gap on any side of a corner, and taking it away puts the corner back %s" % gaps, gaps.is_empty())
+	outpost.build(_shape(Blueprint.WALL_CORNER), middle, 0)
+	outpost.build(wall, middle + Vector2i.RIGHT, 0)
+	outpost.build(wall, middle + Vector2i.DOWN, 1)
+	var corner := state.buildings[-3]
+	var target := middle + Vector2i.LEFT
+	var spot := _screen(wall.center_of(target))
+	await _point(spot)
+	await _wait(0.1)
+	_check("the corner is shown reaching for the gate before you click", corner.kind == Blueprint.WALL_CORNER and outpost._previewed.has(corner) and game.builder.problem.is_empty())
+	await _shot("30_gate_on_corner_preview")
+	_click(spot, MOUSE_BUTTON_LEFT)
+	await _wait(0.1)
+	_check("clicking joins them", corner.kind == Blueprint.WALL_T and _meet(corner, state.buildings[-1], 2) and state.buildings[-1].kind == Blueprint.GATE)
+	await _shot("31_gate_on_corner")
+	var again := OutpostState.new(game.tuning, outpost.deposits.size())
+	again.load_save(JSON.parse_string(JSON.stringify(state.to_save())))
+	_check("a save remembers which side was added", again.buildings[-4].added_sides == ([2] as Array[int]))
+	outpost.remove(outpost.buildings[state.buildings[-1]])
+	_check("the closed side is a corner again without it", corner.kind == Blueprint.WALL_CORNER)
+	# Walls get the same, clicked one at a time or dragged out.
+	outpost.build_plan(outpost.plan_wall(wall, target, 1, false), target)
+	_check("a plain wall beside it joins too", _meet(corner, state.buildings[-1], 2))
+	outpost.remove(outpost.buildings[state.buildings[-1]])
+	var run := WallDrag.new(outpost, wall)
+	run.on_grid([middle, middle + Vector2i.UP * 2] as Array[Vector2i], 40)
+	run.build()
+	_check("a run dragged off its closed side joins", run.stopped.is_empty() and corner.kind == Blueprint.WALL_T and _meet(corner, outpost._taken[middle + Vector2i.UP], 3))
+	while state.buildings.size() > before:
+		outpost.remove(outpost.buildings[state.buildings[-1]])
+	game.builder.put_away()
+	state.plates = had
+
+
+## Whether two wall pieces beside each other reach out to one another.
+func _meet(wall: BuildingState, other: BuildingState, side: int) -> bool:
+	return WallRun._reaches(wall, side) and WallRun._reaches(other, (side + 2) % 4)
 
 
 func _check_gate(square: Vector2i) -> void:

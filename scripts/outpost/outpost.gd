@@ -24,8 +24,8 @@ var _nature_and_rocks: Array[Vector3] = []
 var _taken: Dictionary[Vector2i, BuildingState] = {}
 var _obstacles: Dictionary[BuildingState, Vector3] = {}
 var _from_above: bool = false
-## Walls shown turning a corner that isn't built yet.
-var _previewed: Dictionary[BuildingState, int] = {}
+## Walls shown in a shape they don't have yet.
+var _previewed: Dictionary[BuildingState, Array] = {}
 
 
 func setup(tuning: Tuning, world: VerathPatch, player: Player) -> void:
@@ -169,9 +169,9 @@ func plan_wall(blueprint: Blueprint, square: Vector2i, turns: int, own_turn: boo
 ## The first wall the plan would turn into something in its way, or "" if there is none.
 func problem_with_plan(plan: WallRun) -> String:
 	for wall: BuildingState in plan.bends:
-		var corner := state.blueprint_for(Blueprint.WALL_CORNER)
-		if _push_out(corner, state.center_of(wall), plan.bends[wall] * PI * 0.5, true).length() > TOUCHING:
-			return "The corner would run into something"
+		var shape := state.blueprint_for(plan.bends[wall][0])
+		if _push_out(shape, state.center_of(wall), plan.bends[wall][1] * PI * 0.5, true).length() > TOUCHING:
+			return "Something stands where the walls would join"
 	return ""
 
 
@@ -179,14 +179,18 @@ func build_plan(plan: WallRun, square: Vector2i) -> void:
 	preview_plan(null)
 	for wall: BuildingState in plan.bends:
 		var before := wall.turns
-		_reshape(wall, Blueprint.WALL_CORNER, plan.bends[wall])
-		wall.straight_turns = before
+		var sides := WallRun.sides_of(wall)
+		_reshape(wall, plan.bends[wall][0], plan.bends[wall][1])
+		if wall.kind == Blueprint.WALL_CORNER:
+			wall.straight_turns = before
+		else:
+			wall.added_sides.append_array(WallRun.sides_of(wall).filter(func(side: int) -> bool: return not side in sides))
 	build(state.blueprint_for(plan.kind), square, plan.turns)
 
 
 ## Shows the walls beside a planned piece the way they will end up. Null puts them back.
 func preview_plan(plan: WallRun) -> void:
-	var wanted: Dictionary[BuildingState, int] = {}
+	var wanted: Dictionary[BuildingState, Array] = {}
 	if plan != null:
 		wanted = plan.bends
 	if wanted == _previewed:
@@ -195,7 +199,7 @@ func preview_plan(plan: WallRun) -> void:
 		if buildings.has(wall):
 			buildings[wall].preview(wall.kind, wall.turns)
 	for wall: BuildingState in wanted:
-		buildings[wall].preview(Blueprint.WALL_CORNER, wanted[wall])
+		buildings[wall].preview(wanted[wall][0], wanted[wall][1])
 	_previewed = wanted.duplicate()
 
 
@@ -207,13 +211,21 @@ func _reshape(wall: BuildingState, kind: StringName, turns: int) -> void:
 	_spawn(wall)
 
 
-## Walls that turned a corner to meet this one straighten out again once it is gone.
+## Walls that changed shape to meet this one change back once it is gone.
 func _straighten_around(gone: BuildingState) -> void:
 	if gone.free or not Blueprint.is_wall_kind(gone.kind):
 		return
 	for side: int in WallRun.SIDES.size():
 		var wall: BuildingState = _taken.get(gone.square + WallRun.SIDES[side])
-		if wall == null or wall.straight_turns < 0:
+		if wall == null:
+			continue
+		var facing_it := (side + 2) % 4
+		if facing_it in wall.added_sides:
+			wall.added_sides.erase(facing_it)
+			var left := WallRun.shape_with(WallRun.sides_of(wall).filter(func(each: int) -> bool: return each != facing_it))
+			_reshape(wall, left[0], left[1])
+			continue
+		if wall.straight_turns < 0 or wall.kind != Blueprint.WALL_CORNER:
 			continue
 		# Only if the arm toward the gone wall is the one that was added.
 		var toward := Vector2(-WallRun.SIDES[side])

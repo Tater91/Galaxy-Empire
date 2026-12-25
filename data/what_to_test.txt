@@ -2,18 +2,18 @@
 # Update it with every build. Lines starting with # are not shown.
 # A line without a dash is a heading. Keep it short enough to fit on one screen.
 
-The Remnant outpost (new)
-- Find the red light. Walk in close: they all turn on you. Run: they go home
-- Yellow ore near it is rich: 3 times the ore, drills run twice as fast
-- Bring the tall core down. The machines left come for you
+Gate on a corner (new)
+- 3, wheel to the gate, aim beside a corner: the corner reaches out to it
+- Try every side of the corner, on foot and from above
+- Take the gate down with X: the corner goes back to how it was
+- Drag a wall off the closed side of a corner: no gap there either
 
-Walls, gate and repair
-- 3, then hold left-click and drag. R locks a corner, the wheel picks shapes
+Still to try, if you haven't
 - E on a gate: it stays shut. E again: it opens by itself
 - On foot, hold H at a damaged building. The price shows first
-- G calls a practice raid. Yellow-eyed Scouts shoot turrets and drills
+- Put a drill on the yellow ore by the old outpost: twice as fast
 
 Tell Claude
-- Outpost: too easy or too hard? Guards wake too soon or too late?
-- Do R for a corner and the wheel for shapes feel right?
-- Rich ore worth it? Repair price fair? Keep the yellow-eyed Scouts?
+- Is there still a gap anywhere? Which pieces?
+- Did a wall join up when you didn't want it to?
+- Repair price fair? Rich ore worth it?

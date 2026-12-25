@@ -4,16 +4,19 @@ extends RefCounted
 ##
 ## A plain wall follows an open wall end pointing at its square, and fills in the corner
 ## where two of them meet. The last wall of a run turns the corner if you carry on beside
-## it. Nothing else ever changes: not a wall joined at both ends, not a wall standing alone,
-## and not a corner, T, cross or gate you picked yourself.
+## it.
+##
+## Pointing a piece at the closed side of a wall adds an arm there, so no gap is left: a
+## corner becomes a T, and a T a cross. A gate always does this. A plain wall does unless it
+## just stands between walls without carrying on from any of them. No arm is ever taken away.
 
 const SIDES: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 
 ## What the new piece should be: a straight wall, a gate, or a corner.
 var kind: StringName
 var turns: int
-## Walls that turn the corner to meet it, each with the turns its corner piece needs.
-var bends: Dictionary[BuildingState, int] = {}
+## Walls that change shape to meet it, each with its new kind and turns.
+var bends: Dictionary[BuildingState, Array] = {}
 
 var _taken: Dictionary[Vector2i, BuildingState]
 
@@ -25,25 +28,36 @@ func _init(taken: Dictionary[Vector2i, BuildingState], new_kind: StringName, squ
 	turns = new_turns
 	if kind != Blueprint.WALL and kind != Blueprint.GATE:
 		return
-	if not own_turn:
-		_follow(square)
+	var joins := _follow(square) or kind == Blueprint.GATE if not own_turn else true
 	for side: int in SIDES.size():
 		if _points(kind, turns, side):
 			var beside: BuildingState = _taken.get(square + SIDES[side])
 			var arm := _loose_arm(beside, side)
 			if arm >= 0:
-				bends[beside] = corner_turns(arm, (side + 2) % 4)
+				bends[beside] = [Blueprint.WALL_CORNER, corner_turns(arm, (side + 2) % 4)]
+			elif joins and _can_grow(beside, (side + 2) % 4):
+				bends[beside] = shape_with(sides_of(beside) + [(side + 2) % 4])
 
 
-func _follow(square: Vector2i) -> void:
+## Turns it to carry on from what is around. False if there is nothing to carry on from.
+func _follow(square: Vector2i) -> bool:
 	var ends: Array[int] = []
 	var run_sides: Array[int] = []
+	var closed_sides: Array[int] = []
+	var walls := 0
 	for side: int in SIDES.size():
 		var beside: BuildingState = _taken.get(square + SIDES[side])
 		if _reaches(beside, (side + 2) % 4):
 			ends.append(side)
 		elif _loose_arm(beside, side) >= 0:
 			run_sides.append(side)
+		elif _can_grow(beside, (side + 2) % 4) and (kind == Blueprint.GATE or beside.kind == Blueprint.WALL_CORNER):
+			closed_sides.append(side)
+		if beside != null and Blueprint.is_wall_kind(beside.kind):
+			walls += 1
+	# A plain wall only goes for the closed side of a corner, and only with no other wall around.
+	if kind == Blueprint.WALL and walls > 1:
+		closed_sides.clear()
 	if ends.size() == 2 and (ends[1] - ends[0]) % 2 == 1 and kind == Blueprint.WALL:
 		kind = Blueprint.WALL_CORNER
 		turns = corner_turns(ends[0], ends[1])
@@ -51,6 +65,32 @@ func _follow(square: Vector2i) -> void:
 		turns = ends[0]
 	elif not run_sides.is_empty():
 		turns = run_sides[0]
+	elif not closed_sides.is_empty():
+		# The way you have it turned already, if that meets one of them.
+		if not closed_sides.any(func(side: int) -> bool: return side % 2 == turns % 2):
+			turns = closed_sides[0]
+	else:
+		return false
+	return true
+
+
+## Whether this wall could get one more arm, toward this side.
+static func _can_grow(wall: BuildingState, side: int) -> bool:
+	return wall != null and not wall.free and wall.kind != Blueprint.GATE and Blueprint.is_wall_kind(wall.kind) and not _reaches(wall, side)
+
+
+## The sides a wall piece on the grid reaches out to.
+static func sides_of(wall: BuildingState) -> Array:
+	return range(4).filter(func(side: int) -> bool: return _reaches(wall, side))
+
+
+## The kind and turns of the piece that reaches out to exactly these sides.
+static func shape_with(sides: Array) -> Array:
+	for any_kind: StringName in [Blueprint.WALL, Blueprint.WALL_CORNER, Blueprint.WALL_T, Blueprint.WALL_CROSS]:
+		for any_turns: int in 4:
+			if range(4).all(func(side: int) -> bool: return _points(any_kind, any_turns, side) == (side in sides)):
+				return [any_kind, any_turns]
+	return []
 
 
 ## For one end of a dragged run that carries on to the `onward` side. Becomes a corner if a

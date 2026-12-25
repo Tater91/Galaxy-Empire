@@ -7,6 +7,8 @@ var square: Vector2i
 var turns: int = 0
 ## For a straight wall that turned the corner by itself: how it was turned before. -1 if not.
 var straight_turns: int = -1
+## Sides where it got an arm to meet a piece built there. Each goes again with that piece.
+var added_sides: Array[int] = []
 ## For a gate: it no longer opens by itself when you walk up.
 var stays_shut: bool = false
 ## Placed off the grid. Then `at` and `angle` say where it stands, not the square and turns.
@@ -45,6 +47,8 @@ func to_save() -> Dictionary:
 	}
 	if straight_turns >= 0:
 		result["straight_turns"] = straight_turns
+	if not added_sides.is_empty():
+		result["added_sides"] = added_sides.duplicate()
 	if stays_shut:
 		result["stays_shut"] = true
 	if free:
