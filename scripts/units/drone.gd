@@ -36,6 +36,7 @@ var _ring: MeshInstance3D
 func setup(tuning: Tuning, world: VerathPatch, spot: Vector3) -> void:
 	_tuning = tuning
 	_world = world
+	add_to_group(VerathPatch.LOOPS)
 	position = spot + Vector3(0, tuning.drone_hover_height, 0)
 	_model = MeshKit.instance(_build_model())
 	add_child(_model)
@@ -46,6 +47,7 @@ func setup(tuning: Tuning, world: VerathPatch, spot: Vector3) -> void:
 
 ## Sends the drone to a spot. Returns the spot it will really go to.
 func order_move(spot: Vector3) -> Vector3:
+	spot.z = clampf(spot.z, -Loop.ice, Loop.ice)
 	order_spot = _world.clear_spot(spot, _tuning.drone_radius)
 	has_order = true
 	_closest = INF
@@ -57,7 +59,8 @@ func _physics_process(delta: float) -> void:
 	_age += delta
 	var wanted := Vector3.ZERO
 	if has_order:
-		var to_go := Vector3(order_spot.x - position.x, 0, order_spot.z - position.z)
+		var way := Loop.route_flat(position, order_spot)
+		var to_go := Vector3(way.x, 0, way.y)
 		var distance := to_go.length()
 		if distance < _closest - 0.05:
 			_closest = distance
@@ -80,7 +83,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _push_out_of_obstacles() -> void:
-	for thing: Vector3 in _world.obstacles:
+	for thing: Vector3 in _world.obstacles.around(Vector2(position.x, position.z), _tuning.drone_radius):
 		var away := Vector2(position.x - thing.x, position.z - thing.y)
 		var needed := thing.z + _tuning.drone_radius * 0.8
 		var distance := away.length()
@@ -119,3 +122,8 @@ func _build_model() -> ArrayMesh:
 			kit.post(Vector3(x * 0.78, 0.06, z * 0.62), 0.30, 0.30, 0.10, dark)
 			kit.post(Vector3(x * 0.78, -0.01, z * 0.62), 0.22, 0.22, 0.06, Color(0.30, 0.95, 1.0), 0.8)
 	return kit.finish()
+
+
+## It went over a pole, where everything makes a half turn.
+func turned() -> void:
+	_velocity = Vector3(-_velocity.x, _velocity.y, -_velocity.z)

@@ -175,8 +175,9 @@ func fire_rifle(from: Vector3, way: Vector3) -> Vector3:
 
 
 func fire_turret(from: Vector3, raider: Raider) -> void:
-	var way := (raider.position - from).normalized()
-	var spot := raider.position - way * raider.body_radius
+	var middle := Loop.near(raider.position, from)
+	var way := (middle - from).normalized()
+	var spot := middle - way * raider.body_radius
 	sounds.play_at(&"turret", from, -4.0)
 	if randf() > _tuning.turret_hits:
 		tracer(from, spot + Vector3(randf_range(-1.5, 1.5), randf_range(0.5, 1.5), randf_range(-1.5, 1.5)), TurretGun.SHOT_COLOR)
@@ -258,7 +259,7 @@ func far_spot() -> Vector3:
 	var best_distance := 0.0
 	for i: int in 16:
 		var side := Vector2.from_angle(randf() * TAU) * _tuning.scout_start_distance
-		var spot := _world.keep_inside(_player.position + Vector3(side.x, 0, side.y), 20.0)
+		var spot := _world.on_ground(_player.position.x + side.x, _player.position.z + side.y)
 		var distance := spot.distance_to(_player.position)
 		if distance > best_distance:
 			best = spot

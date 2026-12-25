@@ -17,6 +17,7 @@ func setup(tuning: Tuning, view: ViewSwitch) -> void:
 	_tuning = tuning
 	_view = view
 	_marker = Marker.new()
+	_marker.add_to_group(VerathPatch.LOOPS)
 	add_child(_marker)
 
 

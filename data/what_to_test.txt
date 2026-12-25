@@ -2,18 +2,20 @@
 # Update it with every build. Lines starting with # are not shown.
 # A line without a dash is a heading. Keep it short enough to fit on one screen.
 
-Gate on a corner (new)
-- 3, wheel to the gate, aim beside a corner: the corner reaches out to it
-- Try every side of the corner, on foot and from above
-- Take the gate down with X: the corner goes back to how it was
-- Drag a wall off the closed side of a corner: no gap there either
+A real globe (new)
+- M, then drag to spin it. Is your base on it only once?
+- Sprint north over the ice and through the storm at the pole
+- Did anything jump? Does the globe show you where you are?
+- Keep going the same way. About 3 minutes in all gets you home
+- By the ice, call Scouts (G) and run over the pole. Do they follow?
 
-Still to try, if you haven't
-- E on a gate: it stays shut. E again: it opens by itself
-- On foot, hold H at a damaged building. The price shows first
-- Put a drill on the yellow ore by the old outpost: twice as fast
+New land and zones (new)
+- Zones are uneven, with ridges between them. Look for a pass
+- Each has a flat-topped rise. Would you build a base there?
+
+Still working?
+- Your base is all there. Build, drill, smelt and shoot like before
 
 Tell Claude
-- Is there still a gap anywhere? Which pieces?
-- Did a wall join up when you didn't want it to?
-- Repair price fair? Rich ore worth it?
+- Good places to defend? Too steep anywhere? Did you get stuck?
+- Is the planet too big, too small, or about right?

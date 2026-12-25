@@ -18,16 +18,14 @@ var _tuning: Tuning
 var _blueprints: Dictionary[StringName, Blueprint] = {}
 
 
-func _init(tuning: Tuning, deposit_count: int, rich_count: int = 0) -> void:
+func _init(tuning: Tuning, sizes: Array[int]) -> void:
 	_tuning = tuning
 	for blueprint: Blueprint in Blueprint.catalog(tuning):
 		_blueprints[blueprint.kind] = blueprint
 		for shape: Blueprint in blueprint.shapes:
 			_blueprints[shape.kind] = shape
-	# The rich ones come last, so the rest keep their numbers in older saves.
-	for i: int in deposit_count:
-		deposit_sizes.append(tuning.deposit_ore * (tuning.rich_holds if i >= deposit_count - rich_count else 1))
-	deposits = deposit_sizes.duplicate()
+	deposit_sizes = sizes.duplicate()
+	deposits = sizes.duplicate()
 
 
 func blueprint_of(building: BuildingState) -> Blueprint:
@@ -82,6 +80,8 @@ func add_free(blueprint: Blueprint, at: Vector2, angle: float) -> BuildingState:
 func _add(blueprint: Blueprint, building: BuildingState) -> BuildingState:
 	ore -= blueprint.ore
 	plates -= blueprint.plates
+	building.square = Loop.home_square(building.square)
+	building.at = Loop.home_flat(building.at)
 	building.kind = blueprint.kind
 	building.health = blueprint.health
 	buildings.append(building)
@@ -159,7 +159,7 @@ func link_drills() -> void:
 		for smelter: BuildingState in buildings:
 			if smelter.kind != Blueprint.SMELTER:
 				continue
-			var distance := center_of(drill).distance_to(center_of(smelter))
+			var distance := Loop.apart(center_of(drill), center_of(smelter)).length()
 			if distance <= nearest:
 				nearest = distance
 				drill.feeds = smelter
@@ -298,7 +298,7 @@ func _load_building(entry: Dictionary) -> void:
 		return
 	var building := BuildingState.new()
 	building.kind = kind
-	building.square = Vector2i(int(square[0]), int(square[1]))
+	building.square = Loop.home_square(Vector2i(int(square[0]), int(square[1])))
 	building.turns = posmod(SaveFile.whole(entry, "turns"), 4)
 	if kind == Blueprint.WALL_CORNER and entry.has("straight_turns"):
 		building.straight_turns = posmod(SaveFile.whole(entry, "straight_turns"), 4)
@@ -309,7 +309,7 @@ func _load_building(entry: Dictionary) -> void:
 	var at := SaveFile.numbers(entry, "at")
 	if at.size() == 2:
 		building.free = true
-		building.at = Vector2(at[0], at[1])
+		building.at = Loop.home_flat(Vector2(at[0], at[1]))
 		building.angle = SaveFile.number(entry, "angle")
 	building.ore = maxi(0, SaveFile.whole(entry, "ore"))
 	building.plates = maxi(0, SaveFile.whole(entry, "plates"))

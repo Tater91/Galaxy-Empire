@@ -16,6 +16,10 @@ var body_radius: float = 0.7
 var leaving: bool = false
 ## Guarding, and not bothered by you.
 var calm: bool = false
+## Belongs to a Remnant outpost that still stands, so it goes home in the end.
+var on_duty: bool = false
+## You have noticed it, so the maps show it.
+var spotted: bool = false
 var home: Vector3
 
 var _tuning: Tuning
@@ -35,6 +39,7 @@ func _prepare(tuning: Tuning, world: VerathPatch, player: Player, fight: Fight, 
 	health = toughness
 	max_health = toughness
 	body_radius = radius
+	add_to_group(VerathPatch.LOOPS)
 	collision_layer = VerathPatch.LAYER_RAIDER
 	collision_mask = VerathPatch.LAYER_SOLID
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
@@ -72,17 +77,20 @@ func take_hit(amount: float, push: Vector3 = Vector3.ZERO, spot: Vector3 = Vecto
 func guard(spot: Vector3) -> void:
 	home = spot
 	calm = true
+	on_duty = true
 	_on_mood()
 
 
 ## Turns on you.
 func rouse() -> void:
 	calm = false
+	spotted = true
 	_on_mood()
 
 
 ## With no home left to guard, it is free to go for anything of yours.
 func hunt() -> void:
+	on_duty = false
 	rouse()
 
 
@@ -91,7 +99,8 @@ func leave(from: Vector3) -> void:
 	leaving = true
 	collision_layer = 0
 	collision_mask = 0
-	_leave_way = Vector3(position.x - from.x, 0, position.z - from.z).normalized()
+	var way := -_flat_to(from).normalized()
+	_leave_way = Vector3(way.x, 0, way.y)
 
 
 func _physics_process(delta: float) -> void:
@@ -131,4 +140,10 @@ func _pushed(_push: Vector3) -> void:
 
 
 func _flat_to(spot: Vector3) -> Vector2:
-	return Vector2(spot.x - position.x, spot.z - position.z)
+	return Loop.route_flat(position, spot)
+
+
+## It went over a pole, where everything makes a half turn.
+func turned() -> void:
+	velocity = Vector3(-velocity.x, velocity.y, -velocity.z)
+	_leave_way = -_leave_way

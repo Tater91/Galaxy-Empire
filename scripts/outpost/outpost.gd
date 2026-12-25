@@ -13,14 +13,13 @@ const WALL_JOIN: float = 0.3
 var state: OutpostState
 var blueprints: Array[Blueprint] = []
 var deposits: Array[Deposit] = []
+## How many of them are around home. Those come first.
+var home_deposits: int = 0
 var buildings: Dictionary[BuildingState, Building] = {}
 
 var _tuning: Tuning
 var _world: VerathPatch
 var _player: Player
-## Trees and the pod, before anything of ours was added.
-var _nature: Array[Vector3] = []
-var _nature_and_rocks: Array[Vector3] = []
 var _taken: Dictionary[Vector2i, BuildingState] = {}
 var _obstacles: Dictionary[BuildingState, Vector3] = {}
 var _from_above: bool = false
@@ -28,16 +27,20 @@ var _from_above: bool = false
 var _previewed: Dictionary[BuildingState, Array] = {}
 
 
-func setup(tuning: Tuning, world: VerathPatch, player: Player) -> void:
+func setup(tuning: Tuning, world: VerathPatch, player: Player, land: int) -> void:
 	_tuning = tuning
 	_world = world
 	_player = player
-	_nature = world.obstacles.duplicate()
 	blueprints = Blueprint.catalog(tuning)
 	_place_deposits()
-	var rich := _place_rich_deposits()
-	_nature_and_rocks = world.obstacles.duplicate()
-	state = OutpostState.new(tuning, deposits.size(), rich)
+	_place_rich_deposits(_world.post_spots(false))
+	home_deposits = deposits.size()
+	_place_zone_deposits(land)
+	_place_rich_deposits(_world.post_spots(true))
+	var sizes: Array[int] = []
+	for deposit: Deposit in deposits:
+		sizes.append(tuning.deposit_ore * (tuning.rich_holds if deposit.rich else 1))
+	state = OutpostState.new(tuning, sizes)
 
 
 func load_save(data: Dictionary) -> void:
@@ -45,8 +48,6 @@ func load_save(data: Dictionary) -> void:
 	var sound: Array[BuildingState] = []
 	for building: BuildingState in state.buildings:
 		if not building.free and _overlaps(state.blueprint_of(building), building.square):
-			continue
-		if building.free and maxf(absf(building.at.x), absf(building.at.y)) > _world.half_size:
 			continue
 		sound.append(building)
 		_spawn(building)
@@ -67,7 +68,7 @@ func dig(deposit: Deposit) -> bool:
 func nearest_building(spot: Vector3) -> float:
 	var result := INF
 	for building: Building in buildings.values():
-		result = minf(result, _flat(building).distance_to(_flat_of(spot)))
+		result = minf(result, Loop.apart(_flat(building), _flat_of(spot)).length())
 	return result
 
 
@@ -84,26 +85,24 @@ func problem_with_free(blueprint: Blueprint, at: Vector2, angle: float) -> Strin
 
 
 func _problem(blueprint: Blueprint, boxes: Array[Footprint], taken: bool) -> String:
-	var limit := _world.half_size - 14.0
-	for box: Footprint in boxes:
-		if absf(box.center.x) > limit or absf(box.center.y) > limit:
-			return "Too close to the edge"
 	if taken:
 		return "Something is already built here"
 	for box: Footprint in boxes:
+		if absf(box.center.y) > Loop.ice:
+			return "Nothing holds in the ice at the pole"
 		var on_deposit := _deposit_touching(box)
 		if blueprint.kind == Blueprint.DRILL:
-			if on_deposit == null or not _flat(on_deposit).is_equal_approx(box.center):
+			if on_deposit == null or Loop.apart(_flat(on_deposit), box.center).length() > TOUCHING:
 				return "A drill has to go on an ore rock"
 		elif on_deposit != null:
 			return "The ore rock is in the way"
-		for thing: Vector3 in _nature:
+		for thing: Vector3 in _world.obstacles.around(box.center, box.half.length(), [Obstacles.Kind.NATURE]):
 			if box.distance_to(Vector2(thing.x, thing.y)) < thing.z:
 				return "A tree or the pod is in the way"
-		for part: Node in get_tree().get_nodes_in_group(RemnantPart.GROUP):
-			if box.distance_to(_flat_of((part as RemnantPart).global_position)) < (part as RemnantPart).body_radius:
+		for thing: Vector3 in _world.obstacles.around(box.center, box.half.length(), [Obstacles.Kind.REMNANT]):
+			if box.distance_to(Vector2(thing.x, thing.y)) < thing.z:
 				return "The Remnant outpost is in the way"
-		if box.distance_to(_flat(_player)) < 0.45:
+		if box.distance_to(Loop.near_flat(_flat(_player), box.center)) < 0.45:
 			return "You are standing there"
 		if blueprint.kind != Blueprint.DRILL and _drop_under(box) > _tuning.steepest_drop:
 			return "The ground is too steep"
@@ -116,8 +115,9 @@ func _problem(blueprint: Blueprint, boxes: Array[Footprint], taken: bool) -> Str
 func snap(blueprint: Blueprint, spot: Vector2) -> Vector2i:
 	if blueprint.kind == Blueprint.DRILL:
 		for deposit: Deposit in deposits:
-			if _flat(deposit).distance_to(spot) < 3.5:
-				return blueprint.square_at(_flat(deposit))
+			var at := Loop.near_flat(_flat(deposit), spot)
+			if at.distance_to(spot) < 3.5:
+				return blueprint.square_at(at)
 	return blueprint.square_at(spot)
 
 
@@ -126,8 +126,9 @@ func snap(blueprint: Blueprint, spot: Vector2) -> Vector2i:
 func snug(blueprint: Blueprint, spot: Vector2, angle: float) -> Vector2:
 	if blueprint.kind == Blueprint.DRILL:
 		for deposit: Deposit in deposits:
-			if _flat(deposit).distance_to(spot) < 3.5:
-				return _flat(deposit)
+			var rock := Loop.near_flat(_flat(deposit), spot)
+			if rock.distance_to(spot) < 3.5:
+				return rock
 	var at := spot
 	for attempt: int in 6:
 		var push := _push_out(blueprint, at, angle)
@@ -150,7 +151,7 @@ func ore_finds() -> Array[OreFind]:
 			drilled.append(state.center_of(building))
 	var result: Array[OreFind] = []
 	for deposit: Deposit in deposits:
-		var covered := drilled.any(func(at: Vector2) -> bool: return at.distance_to(_flat(deposit)) < 1.0)
+		var covered := drilled.any(func(at: Vector2) -> bool: return Loop.apart(at, _flat(deposit)).length() < 1.0)
 		if not covered:
 			result.append(OreFind.new("rock:%d" % deposit.index, deposit.global_position, state.deposits[deposit.index]))
 	return result
@@ -216,7 +217,7 @@ func _straighten_around(gone: BuildingState) -> void:
 	if gone.free or not Blueprint.is_wall_kind(gone.kind):
 		return
 	for side: int in WallRun.SIDES.size():
-		var wall: BuildingState = _taken.get(gone.square + WallRun.SIDES[side])
+		var wall: BuildingState = _taken.get(Loop.home_square(gone.square + WallRun.SIDES[side]))
 		if wall == null:
 			continue
 		var facing_it := (side + 2) % 4
@@ -265,14 +266,9 @@ func repair(building: Building, amount: float) -> bool:
 ## How far a spot is from the edge of a building.
 func gap_to(building: BuildingState, spot: Vector2) -> float:
 	var gap := INF
-	for box: Footprint in _boxes_of(building):
+	for box: Footprint in _boxes_of(building, spot):
 		gap = minf(gap, box.distance_to(spot))
 	return gap
-
-
-## Trees, the pod and ore rocks: what was here before you built anything.
-func nature() -> Array[Vector3]:
-	return _nature_and_rocks
 
 
 func _clear_away(building: Building) -> void:
@@ -280,9 +276,9 @@ func _clear_away(building: Building) -> void:
 	buildings.erase(gone)
 	if not gone.free:
 		for square: Vector2i in state.blueprint_of(gone).squares_from(gone.square):
-			_taken.erase(square)
+			_taken.erase(Loop.home_square(square))
 	if _obstacles.has(gone):
-		_world.obstacles.erase(_obstacles[gone])
+		_world.obstacles.remove(_obstacles[gone], Obstacles.Kind.BUILDING)
 		_obstacles.erase(gone)
 	building.collision_layer = 0
 	building.queue_free()
@@ -314,7 +310,7 @@ func wake_spot() -> Vector3:
 					continue
 				var square := home + Vector2i(x, z)
 				var center := (Vector2(square) + Vector2.ONE * 0.5) * Blueprint.GRID
-				if _taken.has(square) or not _room_to_stand(center):
+				if _taken.has(Loop.home_square(square)) or not _room_to_stand(center):
 					continue
 				return spot_for(center)
 	return spot_for(middle)
@@ -322,9 +318,9 @@ func wake_spot() -> Vector3:
 
 func _room_to_stand(center: Vector2) -> bool:
 	for building: BuildingState in buildings:
-		if building.free and _boxes_of(building).any(func(box: Footprint) -> bool: return box.distance_to(center) < 0.6):
+		if building.free and _boxes_of(building, center).any(func(box: Footprint) -> bool: return box.distance_to(center) < 0.6):
 			return false
-	return _world.obstacles.all(func(thing: Vector3) -> bool: return center.distance_to(Vector2(thing.x, thing.y)) > thing.z + 0.6)
+	return not _world.obstacles.touches(center, 0.6)
 
 
 func _physics_process(delta: float) -> void:
@@ -358,21 +354,21 @@ func _spawn(building: BuildingState) -> void:
 	var blueprint := state.blueprint_of(building)
 	var node := Building.new()
 	add_child(node)
-	node.position = spot_for(state.center_of(building))
+	node.position = Loop.near(spot_for(state.center_of(building)), _world.center)
 	node.setup(building)
 	if building.kind == Blueprint.DRILL:
-		building.rich = deposits.any(func(deposit: Deposit) -> bool: return deposit.rich and _flat(deposit).distance_to(state.center_of(building)) < 1.0)
+		building.rich = deposits.any(func(deposit: Deposit) -> bool: return deposit.rich and Loop.apart(_flat(deposit), state.center_of(building)).length() < 1.0)
 	node.reset_physics_interpolation()
 	node.show_label(_from_above)
 	_world.clear_plants(node.position, (blueprint.size.length() if building.free else blueprint.squares * Blueprint.GRID) * 0.5 + 0.3)
 	buildings[building] = node
 	if not building.free:
 		for square: Vector2i in blueprint.squares_from(building.square):
-			_taken[square] = building
+			_taken[Loop.home_square(square)] = building
 	if blueprint.drone_radius > 0.0:
 		var thing := Vector3(node.position.x, node.position.z, blueprint.drone_radius)
 		_obstacles[building] = thing
-		_world.obstacles.append(thing)
+		_world.obstacles.add(thing, Obstacles.Kind.BUILDING)
 	node.show_soundness(state.soundness(building))
 	placed.emit(node)
 
@@ -384,8 +380,9 @@ func _refresh_links() -> void:
 			buildings[building].show_pipe(buildings[building.feeds if building.feeds != null else building])
 
 
-func _boxes_of(building: BuildingState, shorter: float = 0.0) -> Array[Footprint]:
-	return state.blueprint_of(building).boxes(state.center_of(building), building.facing(), shorter)
+## The ground a building covers, at the copy of it closest to a spot.
+func _boxes_of(building: BuildingState, near: Vector2, shorter: float = 0.0) -> Array[Footprint]:
+	return state.blueprint_of(building).boxes(Loop.near_flat(state.center_of(building), near), building.facing(), shorter)
 
 
 ## The biggest push needed to get a piece clear of what is standing.
@@ -397,7 +394,7 @@ func _push_out(blueprint: Blueprint, at: Vector2, angle: float, only_free: bool 
 		var both_walls := blueprint.is_wall() and Blueprint.is_wall_kind(building.kind)
 		var shorter := WALL_JOIN if both_walls else 0.0
 		for box: Footprint in blueprint.boxes(at, angle, shorter):
-			for other: Footprint in _boxes_of(building, shorter):
+			for other: Footprint in _boxes_of(building, at, shorter):
 				var push := box.push_from(other)
 				if push.length() > result.length():
 					result = push
@@ -410,7 +407,7 @@ func wall_joint(aim: Vector2, against: Building) -> Array[Vector2]:
 	var ends: Array[Array] = []
 	for building: BuildingState in buildings:
 		for arm: Vector2 in state.blueprint_of(building).arms_at(building.facing()):
-			ends.append([state.center_of(building) + arm * Blueprint.GRID * 0.5, arm])
+			ends.append([Loop.near_flat(state.center_of(building), aim) + arm * Blueprint.GRID * 0.5, arm])
 	var best: Array[Vector2] = []
 	var nearest := _tuning.wall_end_reach
 	for i: int in ends.size():
@@ -427,7 +424,7 @@ func wall_joint(aim: Vector2, against: Building) -> Array[Vector2]:
 	if not best.is_empty() or against == null or not Blueprint.is_wall_kind(against.state.kind):
 		return best
 	# Not near an open end, but pointing at a wall: butt up against the side of it.
-	var center := state.center_of(against.state)
+	var center := Loop.near_flat(state.center_of(against.state), aim)
 	for arm: Vector2 in state.blueprint_of(against.state).arms_at(against.state.facing()):
 		var along := clampf((aim - center).dot(arm), 0.0, Blueprint.GRID * 0.5)
 		var across := (aim - center).dot(arm.orthogonal())
@@ -439,7 +436,7 @@ func wall_joint(aim: Vector2, against: Building) -> Array[Vector2]:
 
 
 func _overlaps(blueprint: Blueprint, square: Vector2i) -> bool:
-	return blueprint.squares_from(square).any(func(each: Vector2i) -> bool: return _taken.has(each))
+	return blueprint.squares_from(square).any(func(each: Vector2i) -> bool: return _taken.has(Loop.home_square(each)))
 
 
 func _drop_under(piece: Footprint) -> float:
@@ -454,7 +451,7 @@ func _drop_under(piece: Footprint) -> float:
 
 func _deposit_touching(piece: Footprint) -> Deposit:
 	for deposit: Deposit in deposits:
-		if piece.distance_to(_flat(deposit)) < Deposit.ROCK_RADIUS:
+		if piece.distance_to(Loop.near_flat(_flat(deposit), piece.center)) < Deposit.ROCK_RADIUS:
 			return deposit
 	return null
 
@@ -480,11 +477,9 @@ func _place_deposits() -> void:
 
 
 ## Rich ore just inside the guards' reach, so working it means dealing with them first.
-## Returns how many there are.
-func _place_rich_deposits() -> int:
-	var spots := _world.open_spots(RemnantPost.REACH)
+func _place_rich_deposits(spots: Array[Vector3]) -> void:
 	if spots.is_empty():
-		return 0
+		return
 	var middle := _flat_of(spots[0])
 	var before := deposits.size()
 	for ring: float in [17.0, 19.0, 21.0]:
@@ -492,9 +487,33 @@ func _place_rich_deposits() -> int:
 			if deposits.size() - before >= _tuning.deposits_rich:
 				break
 			var spot := ((middle + Vector2.from_angle(i * TAU / 32.0) * ring) / Blueprint.GRID).round() * Blueprint.GRID
-			if maxf(absf(spot.x), absf(spot.y)) < _world.half_size - 16.0 and _good_deposit_spot(spot):
+			if _good_deposit_spot(spot):
 				_add_deposit(spot, true)
-	return deposits.size() - before
+
+
+## What the other eight zones hold, in new places each game. A couple of rocks lie on the
+## rise, easy to hold. Rich ones lie out by the border, where anyone can get at them. These come
+## after home's, so older saves keep their numbers.
+func _place_zone_deposits(land: int) -> void:
+	var random := RandomNumberGenerator.new()
+	random.seed = land + 3
+	for zone: int in Zones.ALL.size():
+		var rich: int = Zones.ALL[zone]["rich"]
+		var wanted: int = Zones.ALL[zone]["ore"] + rich
+		var placed_here := 0
+		for attempt: int in wanted * 200:
+			if placed_here >= wanted:
+				break
+			var is_rich := placed_here < rich
+			var on_rise := not is_rich and placed_here < rich + 2 and zone != Zones.REMNANT and attempt < 150
+			var away := Vector2.from_angle(random.randf() * TAU) * (random.randf_range(8.0, 19.0) if on_rise else sqrt(random.randf()) * 220.0)
+			var spot := ((Zones.rises[zone] + away) / Blueprint.GRID).round() * Blueprint.GRID
+			var border := Zones.to_border(spot)
+			if Zones.at(spot) != zone or border < 14.0 or is_rich and border > 34.0:
+				continue
+			if _good_deposit_spot(spot):
+				_add_deposit(Loop.home_flat(spot), is_rich)
+				placed_here += 1
 
 
 func _add_deposit(spot: Vector2, rich: bool) -> void:
@@ -504,16 +523,18 @@ func _add_deposit(spot: Vector2, rich: bool) -> void:
 	deposit.setup(deposits.size(), rich)
 	deposit.reset_physics_interpolation()
 	deposits.append(deposit)
-	_world.obstacles.append(Vector3(spot.x, spot.y, Deposit.ROCK_RADIUS))
+	_world.obstacles.add(Vector3(spot.x, spot.y, Deposit.ROCK_RADIUS), Obstacles.Kind.ORE)
 
 
 func _good_deposit_spot(spot: Vector2) -> bool:
+	if absf(spot.y) > Loop.ice - 15.0:
+		return false
 	if spot.distance_to(_flat(_player)) < 8.0 or _drop_under(Footprint.new(spot, Vector2.ONE * 4.0)) > _tuning.steepest_drop:
 		return false
 	for deposit: Deposit in deposits:
-		if spot.distance_to(_flat(deposit)) < 12.0:
+		if Loop.apart(spot, _flat(deposit)).length() < 12.0:
 			return false
-	return _nature.all(func(thing: Vector3) -> bool: return spot.distance_to(Vector2(thing.x, thing.y)) > thing.z + 3.2)
+	return not _world.obstacles.touches(spot, 3.2, [Obstacles.Kind.NATURE])
 
 
 static func _flat(thing: Node3D) -> Vector2:

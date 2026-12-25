@@ -52,6 +52,7 @@ func setup(tuning: Tuning, world: VerathPatch, player: Player, outpost: Outpost,
 	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_beam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_beam.visible = false
+	_beam.add_to_group(VerathPatch.LOOPS)
 	add_child(_beam)
 	outpost.destroyed.connect(_on_destroyed)
 	fight.cleared.connect(_on_cleared)
@@ -157,11 +158,13 @@ func _middle() -> Vector3:
 ## Picks a side well clear of the base and, if it can, well away from the last one.
 func _choose_side(last: Vector3) -> void:
 	var middle := _middle()
+	if last.is_finite():
+		last = Loop.near(last, middle)
 	var best := middle
 	var best_score := -INF
 	for i: int in 24:
 		var way := Vector2.from_angle(randf() * TAU) * _tuning.raid_distance
-		var spot := _world.keep_inside(middle + Vector3(way.x, 0, way.y), 20.0)
+		var spot := _world.on_ground(middle.x + way.x, middle.z + way.y)
 		var score := minf(spot.distance_to(middle) / _tuning.raid_distance, 0.8)
 		if last.is_finite():
 			score += minf((spot - middle).angle_to(last - middle), 1.7)
@@ -173,4 +176,4 @@ func _choose_side(last: Vector3) -> void:
 
 func _set_side(spot: Vector3) -> void:
 	side = spot
-	_beam.position = spot + Vector3(0, 40.0, 0)
+	_beam.position = Loop.near(spot, _world.center) + Vector3(0, 40.0, 0)

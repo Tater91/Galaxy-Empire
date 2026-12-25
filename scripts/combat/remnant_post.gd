@@ -25,6 +25,8 @@ var standing: bool = false
 ## True once you have destroyed it.
 var fallen: bool = false
 var angry: bool = false
+## You have been close enough to know it is here, so the maps show it.
+var found: bool = false
 var parts: Array[RemnantPart] = []
 var guards: Array[Raider] = []
 
@@ -44,10 +46,12 @@ func setup(tuning: Tuning, world: VerathPatch, player: Player, outpost: Outpost,
 	_player = player
 	_outpost = outpost
 	_fight = fight
+	add_to_group(VerathPatch.LOOPS)
 
 
 ## Puts it on the ground here, as new or as a save left it.
 func stand(spot: Vector3, saved: Dictionary = {}) -> void:
+	spot = Loop.near(spot, _world.center)
 	position = _world.on_ground(spot.x, spot.z)
 	standing = true
 	var healths := SaveFile.numbers(saved, "parts")
@@ -75,7 +79,8 @@ func to_save() -> Dictionary:
 	for part: RemnantPart in parts:
 		healths[int(part.get_meta(&"number"))] = part.health
 	return {
-		"at": [position.x, position.z],
+		"at": [Loop.home(position).x, Loop.home(position).z],
+		"found": found,
 		"parts": healths,
 		"guards": guards.map(func(guard: Raider) -> Dictionary: return {"breaker": guard is Breaker, "health": guard.health}),
 	}
@@ -83,9 +88,10 @@ func to_save() -> Dictionary:
 
 func load_save(data: Dictionary) -> void:
 	fallen = data.get("fallen") == true
+	found = data.get("found") == true
 	var at := SaveFile.numbers(data, "at")
 	if at.size() == 2 and not fallen:
-		stand(_world.keep_inside(Vector3(at[0], 0, at[1]), 20.0), data)
+		stand(Vector3(at[0], 0, at[1]), data)
 
 
 func core() -> RemnantPart:
@@ -98,9 +104,10 @@ func core() -> RemnantPart:
 func _physics_process(delta: float) -> void:
 	if not standing:
 		return
-	var away := Vector2(_player.position.x - position.x, _player.position.z - position.z).length()
+	var away := Loop.route_flat(position, _player.position).length()
 	if away < _tuning.post_seen_within and not _was_near:
 		_was_near = true
+		found = true
 		seen.emit()
 	elif away > _tuning.post_seen_within * 1.3:
 		_was_near = false
@@ -112,7 +119,7 @@ func _physics_process(delta: float) -> void:
 		_quiet_for = 0.0
 	elif _player.down or away > _tuning.post_chase_within:
 		_quiet_for += delta
-	if _quiet_for > _tuning.post_calms_after and _fight.raiders.all(func(raider: Raider) -> bool: return guards.has(raider)):
+	if _quiet_for > _tuning.post_calms_after and _fight.raiders.all(func(raider: Raider) -> bool: return raider.on_duty):
 		_calm_down()
 
 
@@ -158,7 +165,7 @@ func _add_part(plan: Dictionary, toughness: float, left: float) -> void:
 	_world.clear_plants(part.global_position, part.body_radius + 0.6)
 	var thing := Vector3(part.global_position.x, part.global_position.z, part.body_radius)
 	_things[part] = thing
-	_world.obstacles.append(thing)
+	_world.obstacles.add(thing, Obstacles.Kind.REMNANT)
 	parts.append(part)
 
 
@@ -175,7 +182,7 @@ func _add_guard(heavy: bool, health: float) -> void:
 
 func _on_part_wrecked(part: RemnantPart) -> void:
 	parts.erase(part)
-	_world.obstacles.erase(_things[part])
+	_world.obstacles.remove(_things[part], Obstacles.Kind.REMNANT)
 	_things.erase(part)
 	_fight.crumble(part.global_position, part.body_radius)
 	part.queue_free()

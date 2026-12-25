@@ -2,7 +2,7 @@
 
 1. Work on a branch and make one small playable change.
 2. Run the project in Godot without a window and fix every error and warning. If Godot can't be run where you are working, say so.
-   - Checks: `godot --headless --path . --import`, then `godot --headless --path . --script res://tests/stage1_check.gd` and the same with `stage2_check.gd` and `stage3_check.gd`, `raid_check.gd`, `neighbor_check.gd` and `scan_place_check.gd`
+   - Checks: `godot --headless --path . --import`, then `godot --headless --path . --script res://tests/stage1_check.gd` and the same with `stage2_check.gd` and `stage3_check.gd`, `raid_check.gd`, `neighbor_check.gd`, `scan_place_check.gd`, `loop_check.gd`, `pole_check.gd` and `planet_check.gd`. Up to three can run side by side; `loop_check.gd` splits in two with `-- --part=laps` and `-- --part=chase`
    - Windows build: `godot --headless --path . --export-release Windows build/windows/GalaxyEmpire.exe`
 3. Open a pull request that says what changed, what was checked and what was not.
 4. Give Scott the exact clicks to play it. Put everything to try in `data/what_to_test.txt`: he opens that list in the game with T, so he never has to stop playing to look it up. Rewrite it for every build.

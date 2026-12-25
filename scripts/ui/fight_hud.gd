@@ -14,7 +14,7 @@ var _player: Player
 var _arms: Arms
 var _fight: Fight
 var _raid: Raid
-var _post: RemnantPost
+var _posts: Array[RemnantPost]
 var _view: ViewSwitch
 ## Where each recent hit came from, and how long ago.
 var _hurts: Array[Dictionary] = []
@@ -26,13 +26,13 @@ var _since_ending: float = INF
 var _ending_won: bool = false
 
 
-func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, raid: Raid, post: RemnantPost, view: ViewSwitch) -> void:
+func setup(tuning: Tuning, player: Player, arms: Arms, fight: Fight, raid: Raid, posts: Array[RemnantPost], view: ViewSwitch) -> void:
 	_tuning = tuning
 	_player = player
 	_arms = arms
 	_fight = fight
 	_raid = raid
-	_post = post
+	_posts = posts
 	_view = view
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -69,7 +69,8 @@ func _draw() -> void:
 	_draw_ending()
 	if _view.blend <= 0.0 or _view.blend >= 1.0:
 		_draw_breakers()
-		_draw_post()
+		for post: RemnantPost in _posts:
+			_draw_post(post)
 	if _player.down:
 		_banner("You're down. You wake up at your base in %d" % ceili(maxf(_player.wakes_in, 0.0)), middle.y - 120.0, INF)
 		return
@@ -107,8 +108,8 @@ func _draw_ending() -> void:
 
 ## A bent bar around the crosshair, pointing the way you would have to turn.
 func _arrow(middle: Vector2, from: Vector3, color: Color) -> void:
-	var away := from - _player.global_position
-	var turn := wrapf(atan2(-away.x, -away.z) - _player.look_yaw, -PI, PI)
+	var away := Loop.flat(_player.global_position, from)
+	var turn := wrapf(atan2(-away.x, -away.y) - _player.look_yaw, -PI, PI)
 	var angle := -PI * 0.5 - turn
 	draw_arc(middle, 150.0, angle - 0.22, angle + 0.22, 14, color, 9.0, true)
 
@@ -156,8 +157,8 @@ func _draw_breakers() -> void:
 
 
 ## The same over each damaged building of a Remnant outpost.
-func _draw_post() -> void:
-	for part: RemnantPart in _post.parts:
+func _draw_post(post: RemnantPost) -> void:
+	for part: RemnantPart in post.parts:
 		var head := part.global_position + Vector3(0, 6.0 if part.kind == RemnantPart.Kind.CORE else 3.6, 0)
 		var far := head.distance_to(_view.camera.global_position) > 70.0
 		if part.health >= part.max_health or far or _view.camera.is_position_behind(head):

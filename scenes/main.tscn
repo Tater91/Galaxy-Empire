@@ -20,6 +20,8 @@
 [ext_resource type="Script" path="res://scripts/combat/raid.gd" id="18"]
 [ext_resource type="Script" path="res://scripts/ui/test_list.gd" id="19"]
 [ext_resource type="Script" path="res://scripts/combat/remnant_post.gd" id="20"]
+[ext_resource type="Script" path="res://scripts/map/mini_map.gd" id="21"]
+[ext_resource type="Script" path="res://scripts/map/globe_map.gd" id="22"]
 
 [node name="Game" type="Node3D"]
 script = ExtResource("1")
@@ -61,6 +63,9 @@ script = ExtResource("18")
 [node name="RemnantPost" type="Node3D" parent="."]
 script = ExtResource("20")
 
+[node name="FarPost" type="Node3D" parent="."]
+script = ExtResource("20")
+
 [node name="Arms" type="Node3D" parent="."]
 script = ExtResource("14")
 
@@ -78,7 +83,17 @@ script = ExtResource("17")
 [node name="TestList" type="PanelContainer" parent="Hud"]
 script = ExtResource("19")
 
+[node name="MiniMap" type="Control" parent="Hud"]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("21")
+
 [node name="FightHud" type="Control" parent="Hud"]
 layout_mode = 3
 anchors_preset = 0
 script = ExtResource("15")
+
+[node name="GlobeMap" type="Control" parent="Hud"]
+layout_mode = 3
+anchors_preset = 0
+script = ExtResource("22")

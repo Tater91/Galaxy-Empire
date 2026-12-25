@@ -597,7 +597,7 @@ func _check_gate_on_corner(open: Vector2i) -> void:
 	await _wait(0.1)
 	_check("clicking joins them", corner.kind == Blueprint.WALL_T and _meet(corner, state.buildings[-1], 2) and state.buildings[-1].kind == Blueprint.GATE)
 	await _shot("31_gate_on_corner")
-	var again := OutpostState.new(game.tuning, outpost.deposits.size())
+	var again := OutpostState.new(game.tuning, outpost.state.deposit_sizes)
 	again.load_save(JSON.parse_string(JSON.stringify(state.to_save())))
 	_check("a save remembers which side was added", again.buildings[-4].added_sides == ([2] as Array[int]))
 	outpost.remove(outpost.buildings[state.buildings[-1]])
@@ -663,7 +663,7 @@ func _check_gate(square: Vector2i) -> void:
 	game.player.velocity = Vector3.ZERO
 	await _wait(0.6)
 	_check("and shuts once you step out", node._opened == 0.0)
-	var again := OutpostState.new(game.tuning, game.outpost.deposits.size())
+	var again := OutpostState.new(game.tuning, game.outpost.state.deposit_sizes)
 	again.load_save(JSON.parse_string(JSON.stringify(game.outpost.state.to_save())))
 	_check("the switch is saved", again.buildings[-1].stays_shut)
 	await _tap(KEY_TAB)
