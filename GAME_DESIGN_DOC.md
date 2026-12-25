@@ -1,5 +1,5 @@
 # GALAXY EMPIRE — Master Game Design Document
-> Version 0.7 | Status: Stage 3, Raid
+> Version 0.8 | Status: Stage 3, Raid
 > Last Updated: December 2026
 
 ---
@@ -30,7 +30,8 @@ Each stage of development has to be fun at the shorter loops before the longer o
 ## 🌌 World Structure
 
 ### Galaxy Scale
-- Procedurally generated galaxy of solar systems
+- Procedurally generated galaxy of solar systems, with a set number of planets: about 8 to 12 (a first guess), shuffled for each new game, 2 or 3 of them within reach at the start
+- It is limited on purpose. Factions need a limited amount of ground to fight over, and every planet should be worth visiting
 - Travel between systems requires **hyperjump**
 - Each system contains: planets, moons, asteroid fields, space stations, faction territory
 
@@ -58,8 +59,15 @@ Each stage of development has to be fun at the shorter loops before the longer o
 - A short entry or exit sequence (clouds, heat glow) hides the swap between planet and space
 - This hidden swap is the plan. True seamless flight is only looked at again if the swap feels wrong
 - Cell = battlefield boundary when in RTS mode
-- The ground is solid and can be dug, tunneled, built up and flattened anywhere, down to bedrock at 40 m
-- Ore shows on the surface and runs in veins below. Surface rocks hint at what is under them, and a scanner finds the rest
+- Bases sit on the surface. There are no tunnels, underground mines or underground bases, because they fight with the overhead view
+- Ground can be leveled or built up for a base, about 3 m up or down (a first guess)
+- Ore sits in deposits on the surface. Drills go on deposits, and you can drill ore by hand. A scanner finds deposits and shows how rich they are
+
+### Danger Zones
+- **Home ground:** small, basic deposits. Trouble is rare and light. Deposits here are slow but never run dry, so the first base stays worth keeping
+- **Contested ground:** bigger deposits that factions want too, so a drill there gets noticed
+- **Faction ground:** the richest and rarest ore, right beside their outposts
+- A rare ore comes into the game together with the first thing that needs it
 
 ### Planet Types & Biomes
 | Planet Type | Example Biomes | Key Resources |
@@ -68,7 +76,7 @@ Each stage of development has to be fun at the shorter loops before the longer o
 | Arid | Desert, Badlands, Canyons | Silicon, Rare minerals |
 | Lava | Volcanic, Ash fields | Rare metals, Thermal energy |
 | Ocean | Open sea, Coastal, Deep | Hydrogen, Exotic compounds |
-| Ice | Tundra, Glaciers, Caves | Crystals, Frozen gases |
+| Ice | Tundra, Glaciers, Ice cliffs | Crystals, Frozen gases |
 | Barren | Rocky, Craters | Basic ore, Salvage |
 
 - Flora and fauna match planet type and biome
@@ -90,8 +98,6 @@ Each stage of development has to be fun at the shorter loops before the longer o
 | FPS | Direct player control | Exploration, looting POIs, dogfighting |
 | RTS | Command units on map | Large battles, base building, fleet management |
 
-From overhead, a depth slider cuts the ground away to show mines.
-
 ### Rules
 - RTS view is bounded by the active planet cell or space sector. The sector map covers everything beyond it
 - Units follow orders while you're in FPS — AI executes your last command
@@ -99,10 +105,29 @@ From overhead, a depth slider cuts the ground away to show mines.
 - Your body stays where you left it while you command, and it can be hurt
 - If you die, you wake up at your base
 
+### Attacks While You Are Away (stage 5)
+Your bases can be attacked while you are somewhere else. Nothing happens to them while the game is closed.
+
+1. **You get a warning** with time to react: which base, who is coming, why, and how your defenses compare
+2. **You pick one**
+   - **Go there** by ship, or later by jump gate. Your own guns make the biggest difference
+   - **Command it from afar.** With a comms relay at that base, you open its overhead view from anywhere and give the orders
+   - **Trust its defenses.** The fight is worked out in the background from what you built and what they sent. The report says what beat you, or what held
+3. **A loss hurts but never wipes a base out.** Some buildings are wrecked and some stored goods are taken. The base stays yours to repair
+
+- You are only called for fights you could lose. A well-defended base handles small trouble by itself and sends a short report
+- One far-off attack at a time, with quiet time after it
+- In stage 4 your base is left alone while you are in space
+
+### Jump Gates (stage 7)
+- Build a gate at two of your bases and step from one to the other. The first trip is always by ship
+- A gate takes you and your backpack. Bulk cargo goes by ship
+- Gates are expensive and use power, and raiders can knock them out
+
 ### The First Enemy (stage 3)
 A shooter first. You win mostly with your own guns, and the overhead view is for quick looks, placing defenses and covering the side you can't reach. Every number here is a first guess.
 
-- The Remnant has one small outpost across the map from you, with guards that leave you alone until you come close or shoot
+- The Remnant has one small outpost across the map from you, with rich deposits near it and guards that leave you alone until you come close or shoot
 - It attacks because it decided to (see How a Faction Decides), never because a timer ran out. There are no waves or countdowns. They stay only as a way to test features
 - An attack walks over from the outpost, using machines that are really there. What you destroy is gone until the outpost rebuilds, slowly and up to a limit
 - You can destroy the outpost. The machines that are left are likely to come after you
@@ -121,7 +146,7 @@ A shooter first. You win mostly with your own guns, and the overhead view is for
 **When you lose**
 - If you die, you wake up at your base five seconds later and the attack keeps going
 - If your last smelter falls, the attack ends. The Remnant takes your stored plates and leaves, and everything still standing stays yours
-- A smelter costs only ore you can dig by hand, so you can never get stuck
+- A smelter costs only ore you can drill by hand, so you can never get stuck
 - The game saves just before an attack. Quitting in the middle puts you back there
 
 ---
@@ -142,7 +167,7 @@ A shooter first. You win mostly with your own guns, and the overhead view is for
 
 ### Player Economy Tools
 - Found factories and mines, on planets and in space
-- Mine asteroids by hand, or give a ship the job
+- Mine asteroids with your own ship, or give another ship the job. They come apart in rough, natural bites. Harder rock takes longer, better drills cut faster, and no health bar shows
 - Build a mine on a large asteroid you have claimed
 - Set up automated trade routes
 - Use spies/scouts to read faction economy status
@@ -158,6 +183,7 @@ A shooter first. You win mostly with your own guns, and the overhead view is for
 - They patrol and defend high-value worlds (life-bearing, resource-rich)
 - They fight each other, not just the player
 - They send scouts before claiming new territory
+- Factions choose which of your bases to go after, and danger zones move as factions grow (stage 6)
 - Factions far from the player run as simple numbers, and turn into real units and bases when the player is near
 
 ### How a Faction Decides
@@ -192,10 +218,10 @@ This starts in stage 3 with The Remnant and one outpost. In stage 6 the same rul
 1. **Premade Buildings** — Ready-made structures you place whole, for fast empire expansion. Used for bases, factories and space stations.
 2. **Block Building** — Design your own ships block by block. Arrives in stage 4. Block-built bases, factories and stations are decided after stage 6.
 
-Buildings need ground under them and drop if it is dug away.
+Ground under a building can't be leveled until the building is taken down.
 
 ### Making, Carrying and Placing
-- What you dig goes into your backpack. A workshop turns plates and rock into building pieces, which you carry
+- What you mine goes into your backpack. Stone comes from drilling loose rocks and boulders. A workshop turns plates and stone into building pieces, which you carry
 - The smelter and the workshop can be made by hand, so you can never get stuck
 - A build menu shows every piece, what it costs and how many you have. You drag pieces from it to a bar with nine slots. A slot holds a type, such as stone wall, and shows how many are left
 - The mouse wheel picks the shape while a piece is selected: straight, corner, T, cross or gate. You carry walls, never separate shapes. When a piece has too many shapes for the wheel, as ships will, a page of pictures opens
@@ -267,7 +293,7 @@ Buildings need ground under them and drop if it is dug away.
 ## 🔧 Tech Stack
 - **Engine:** Godot 4.8
 - **Why:** free, no royalties, and its scenes and scripts are plain text that Claude can write and check
-- **Ground:** Voxel Tools add-on, MIT license
+- **Asteroids you can mine apart (stage 5):** Voxel Tools add-on, MIT license, tried out in the dig test
 - **Known limit:** Godot recommends staying within about 2 to 4 km of the world center in first person, so cells stay about 2 km across
 - Details: `context/TOOLS.md`
 
@@ -281,16 +307,17 @@ Each stage ends in something playable and answers one question. A "no" means fix
 | 1. Camera switch | Walk around, lift to overhead, order one drone | Does the switch feel good? |
 | 2. Outpost | Mining, smelter, building, saving | Is growing a base fun? |
 | 3. Raid | Rifle, launcher, turret, a Remnant outpost that makes its own decisions, backup drones | Are the guns fun, does the overhead view still help in a fight, and do you know why each attack came? |
-| Diggable ground (inside stage 3) | Dig, tunnel, build up and flatten the real ground, with ore below it | Is digging a mine fun, and does the base still work on ground that moves? |
+| Leveling ground (inside stage 3) | Flatten or build up the ground for a base, within a limit | Does shaping your base site add something? |
 | Before 4. Moving-world test | A small test that shifts the world around you as you travel | Can we go far without the picture shaking? |
 | 4A. Liftoff | Fly one premade block ship to one space sector, lift to the top-down view there, and land again | Does flying belong in this game? |
 | 4B. Shipyard | Build and change your own ship from blocks | Is building your own ship fun? |
 | 4C. Blueprints | Save designs, build them again, a few premade ships | Do blueprints save you work without killing the fun? |
-| 5A. Asteroid mining | Mine by hand with your ship, then give the job to another ship from the top-down view | Is mining in space worth leaving the planet for? |
+| 5A. Asteroid mining | Chew asteroids apart with your ship, then give the job to another ship from the top-down view | Is mining in space worth leaving the planet for? |
 | 5B. Space outpost | One station, one factory, one mine on a claimed asteroid, and a Remnant raid in space | Is running a base in space fun in both views? |
+| 5B, second part. Far-off attacks | Warnings, commanding a base from afar, and fights worked out without you | Does the world feel alive without turning into a second job? |
 | 5C. Sector map and trade | A small grid of sectors to jump between, and one automatic supply route | Does the economy give you decisions to make? |
 | 6. Rivals | The Remnant earns, grows and spreads by itself, then The Free Colonies | Does the world feel alive without you? |
-| 7. Galaxy | More planets, more systems, hyperjump, the sector map grown to a full galaxy | Does more space mean more fun? |
+| 7. Galaxy | The second and third planets, jump gates, then the rest of the 8 to 12, hyperjump, the full sector map | Does more space mean more fun? |
 | 8. Finish | Art, sound, menus, tuning | Is it worth releasing? |
 
 Stages 1 to 3 make up the first playable piece, **Verath Outpost**.
