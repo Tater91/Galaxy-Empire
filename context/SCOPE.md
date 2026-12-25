@@ -50,6 +50,9 @@ Waiting for a good spot, any time after 4B: the backpack, workshop and build men
 Space, ships and asteroid mining (stage 5), block-built ships and blueprints (stage 6), space stations, the sector map and trading (stage 7), other planets (stage 8), diplomacy, block-built bases and stations (decided after stage 7), finished art (stage 9). Multiplayer is undecided.
 
 ## Later
+- Many factions, after the first rival (4D). Scott, 2026-12-25: "There needs to be many factions later on. Some peaceful unless provoked etc. traders looters and other types."
+  - The design doc already has a trade type (The Free Colonies) and pirates who raid everyone and hold no territory, which covers looters. A type that is peaceful unless provoked is new.
+  - Suggested, not agreed: give each type one clear want (traders want safe routes, looters want easy targets, peaceful ones want to be left alone), have them react to what the player does, and add them one at a time, traders first, then looters.
 - Sounds for mining, the smelter and building (only the fight has sound so far).
 - Drones that carry ore from drills too far away to feed a smelter.
 - Drones that go and dig ore themselves, can be attacked while doing it, and may need defenders. Scott is not sure he wants the drill to send ore by itself for good; it stays for now. Next step after part 2 is played: a small tryout where the helper drone digs and hauls and Scouts can wreck it. Scott decides from playing it whether it stays.
