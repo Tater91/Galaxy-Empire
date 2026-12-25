@@ -345,12 +345,13 @@ func _load_game() -> void:
 	if look.size() == 2:
 		player.look_yaw = look[0]
 		player.look_pitch = clampf(look[1], -Player.LOOK_LIMIT, Player.LOOK_LIMIT)
-	var saved: Variant = data.get("outpost")
-	if saved is Dictionary:
-		outpost.load_save(saved as Dictionary)
+	# Before the outpost, or the turrets coming back would count as the first one ever built.
 	var raid_data: Variant = data.get("raid")
 	if raid_data is Dictionary:
 		raid.load_save(raid_data as Dictionary)
+	var saved: Variant = data.get("outpost")
+	if saved is Dictionary:
+		outpost.load_save(saved as Dictionary)
 	if step == Step.DONE and raid.raids_won == 0:
 		step = Step.TURRET
 	var found: Variant = data.get("found")

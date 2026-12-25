@@ -213,8 +213,12 @@ func _check_second_wave() -> void:
 	await _wait(0.2)
 	_check("the raid is won", game.raid.phase == Raid.Phase.QUIET and game.raid.raids_won == 1)
 	_check("and every task is done", game.step == Game.Step.DONE)
+	game.outpost.build(_piece(Blueprint.TURRET), _open_square(_piece(Blueprint.TURRET), Vector2(20, 6)), 0)
+	game.save_game()
 	await _start()
 	_check("the win was saved", game.raid.raids_won == 1 and game.step == Game.Step.DONE)
+	_check("coming back to a base with a turret doesn't call a raid", game.outpost.state.count(Blueprint.TURRET) > 0 and game.raid.phase == Raid.Phase.QUIET)
+	game.outpost.remove(game.outpost.buildings[game.outpost.state.buildings[-1]])
 
 
 ## Lets a Breaker loose on the base with nobody stopping it.
