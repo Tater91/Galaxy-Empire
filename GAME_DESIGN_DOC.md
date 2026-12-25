@@ -1,5 +1,5 @@
 # GALAXY EMPIRE — Master Game Design Document
-> Version 0.5 | Status: Stage 1, Camera switch
+> Version 0.6 | Status: Stage 3, Raid
 > Last Updated: December 2026
 
 ---
@@ -95,18 +95,13 @@ Each stage of development has to be fun at the shorter loops before the longer o
 - Your body stays where you left it while you command, and it can be hurt
 - If you die, you wake up at your base
 
-### The First Raid (stage 3)
+### The First Enemy (stage 3)
 A shooter first. You win mostly with your own guns, and the overhead view is for quick looks, placing defenses and covering the side you can't reach. Every number here is a first guess.
 
-- The Remnant notices you when your first turret goes up. You get three minutes and a warning of which side they are coming from
-- About five minutes in three waves, with about 45 seconds between them to repair
-- After a win, you can call another raid whenever you want
-
-| Wave | What comes |
-|------|------------|
-| 1 | 6 Scouts from one side |
-| 2 | 8 Scouts and 1 Breaker from another side |
-| 3 | 10 Scouts and 3 Breakers from two sides at once |
+- The Remnant has one small outpost across the map from you, with guards that leave you alone until you come close or shoot
+- It attacks because it decided to (see How a Faction Decides), never because a timer ran out. There are no waves or countdowns. They stay only as a way to test features
+- An attack walks over from the outpost, using machines that are really there. What you destroy is gone until the outpost rebuilds, slowly and up to a limit
+- You can destroy the outpost. The machines that are left are likely to come after you
 
 **Raiders** are machines sent by The Remnant.
 - **Scouts:** fast and weak. They strafe, circle behind you and go after you first
@@ -120,10 +115,10 @@ A shooter first. You win mostly with your own guns, and the overhead view is for
 - **Walls:** cover for you, and they slow raiders down
 
 **When you lose**
-- If you die, you wake up at your base five seconds later and the raid keeps going
-- If your last smelter falls, the raid ends. The Remnant takes your stored plates and leaves, and everything still standing stays yours
+- If you die, you wake up at your base five seconds later and the attack keeps going
+- If your last smelter falls, the attack ends. The Remnant takes your stored plates and leaves, and everything still standing stays yours
 - A smelter costs only ore you can dig by hand, so you can never get stuck
-- The game saves just before a raid. Quitting in the middle puts you back there
+- The game saves just before an attack. Quitting in the middle puts you back there
 
 ---
 
@@ -160,6 +155,19 @@ A shooter first. You win mostly with your own guns, and the overhead view is for
 - They fight each other, not just the player
 - They send scouts before claiming new territory
 - Factions far from the player run as simple numbers, and turn into real units and bases when the player is near
+
+### How a Faction Decides
+Every so often a faction weighs three things: what it wants, the machines it really has, and its mood toward you, from calm to angry.
+
+- **Its mood gets worse** when you come close to its ground, build or mine near it, work loudly near it, or shoot at it. It slowly gets better when you leave it alone
+- **Building on your own side never makes it angry,** however big you get. A bigger base should feel safer, not more hunted
+- **It picks one:** leave you alone, watch you, warn you, attack, or try to clear you out with nearly everything it has
+- **It weighs the fight.** If you look too strong, it may wait and build up
+- **There is some chance in it,** so you can't predict when it will act
+- **It warns you before its first attack,** unless you shot first
+- **The screen always says why** it did something
+
+This starts in stage 3 with The Remnant and one outpost. In stage 6 the same rules run every faction, with real growth behind them.
 
 ### Faction Types (Examples)
 - Military/Aggressive — large fleet, less economy (**The Remnant**)
@@ -255,7 +263,7 @@ Each stage ends in something playable and answers one question. A "no" means fix
 |-------|--------------|---------------------|
 | 1. Camera switch | Walk around, lift to overhead, order one drone | Does the switch feel good? |
 | 2. Outpost | Mining, smelter, building, saving | Is growing a base fun? |
-| 3. Raid | Rifle, launcher, turret, backup drones, a three-wave Remnant attack | Are the guns fun, and does the overhead view still help in a fight? |
+| 3. Raid | Rifle, launcher, turret, a Remnant outpost that makes its own decisions, backup drones | Are the guns fun, does the overhead view still help in a fight, and do you know why each attack came? |
 | Before 4. Moving-world test | A small test that shifts the world around you as you travel | Can we go far without the picture shaking? |
 | 4A. Liftoff | Fly one premade block ship to one space sector, lift to the top-down view there, and land again | Does flying belong in this game? |
 | 4B. Shipyard | Build and change your own ship from blocks | Is building your own ship fun? |
@@ -263,7 +271,7 @@ Each stage ends in something playable and answers one question. A "no" means fix
 | 5A. Asteroid mining | Mine by hand with your ship, then give the job to another ship from the top-down view | Is mining in space worth leaving the planet for? |
 | 5B. Space outpost | One station, one factory, one mine on a claimed asteroid, and a Remnant raid in space | Is running a base in space fun in both views? |
 | 5C. Sector map and trade | A small grid of sectors to jump between, and one automatic supply route | Does the economy give you decisions to make? |
-| 6. Rivals | The Remnant expands by itself, then The Free Colonies | Does the world feel alive without you? |
+| 6. Rivals | The Remnant earns, grows and spreads by itself, then The Free Colonies | Does the world feel alive without you? |
 | 7. Galaxy | More planets, more systems, hyperjump, the sector map grown to a full galaxy | Does more space mean more fun? |
 | 8. Finish | Art, sound, menus, tuning | Is it worth releasing? |
 
