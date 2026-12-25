@@ -9,7 +9,8 @@ Part 1, Guns, was played by Scott on 2026-12-24 ("fighting was smooth") and merg
 **Changes Scott asked for after playing stage 2** (2026-12-24), built on their own branch on top of part 1 and passing their automatic checks. Not tested in game yet:
 - An ore scanner (C). It already accepts buried ore, which doesn't exist yet.
 - Free placing (V) next to the build grid, so pieces can touch and turn any way.
-- The wall preview shows the corner it is about to make.
+- Wall pieces picked by hand (3 again for the next): straight, corner, T, cross and gate. Walls no longer change shape because of their neighbors. Placed freely, a piece joins only the end or side it is aimed at. Old saves turn into the matching pieces.
+- Moving the mouse up or down with the wheel held in swoops the overhead camera low or lifts it to look straight down.
 - Holding the mouse wheel in turns the overhead camera. Q and E no longer do.
 
 **Done and merged**, both played by Scott on 2026-12-24:

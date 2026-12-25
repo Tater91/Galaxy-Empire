@@ -21,12 +21,17 @@ var _tuning: Tuning
 var _outpost: Outpost
 var _view: ViewSwitch
 var _ghost: MeshInstance3D
+var _door_ghost: MeshInstance3D
 var _look: StandardMaterial3D
 var _square: Vector2i
 var _spot: Vector2
 var _aimed: bool = false
-## Which way the wall preview was last drawn: its turns and the sides it joins.
-var _wall_shape: Array = []
+## Set while a freely placed wall piece is joined to the wall you aim at. R then swings it
+## around that joint, or for a piece with more ends, changes which end meets it.
+var _joined: bool = false
+var _swing: float = 0.0
+var _end: int = 0
+var _facing: float = 0.0
 
 
 func setup(tuning: Tuning, outpost: Outpost, view: ViewSwitch) -> void:
@@ -42,25 +47,43 @@ func setup(tuning: Tuning, outpost: Outpost, view: ViewSwitch) -> void:
 	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ghost.visible = false
 	add_child(_ghost)
+	_door_ghost = MeshInstance3D.new()
+	_door_ghost.mesh = Building.door_model()
+	_door_ghost.material_override = _look
+	_door_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ghost.add_child(_door_ghost)
 
 
-## Picks a piece to build. Picking the same one again puts it away.
+## Picks a piece to build. The same key again moves on to the next shape, if there are
+## more shapes on it, or puts the piece away.
 func choose(blueprint: Blueprint) -> void:
-	chosen = null if blueprint == chosen else blueprint
+	if chosen != null and chosen in blueprint.shapes:
+		blueprint = blueprint.shapes[(blueprint.shapes.find(chosen) + 1) % blueprint.shapes.size()]
+	_pick(null if blueprint == chosen else blueprint)
+
+
+func _pick(blueprint: Blueprint) -> void:
+	chosen = blueprint
+	_swing = 0.0
+	_end = 0
 	if chosen != null:
-		_ghost.mesh = Building.model_of(chosen.kind, 0, [])
-		_wall_shape = []
+		_ghost.mesh = Building.model_of(chosen.kind)
+	_door_ghost.visible = chosen != null and chosen.kind == Blueprint.GATE
 	_aim()
 	choice_changed.emit(chosen)
 
 
 func put_away() -> void:
 	if chosen != null:
-		choose(chosen)
+		_pick(null)
 
 
 func turn() -> void:
-	if free:
+	if _joined and Blueprint.ARMS[chosen.kind].size() > 2 or _joined and chosen.kind == Blueprint.WALL_CORNER:
+		_end = (_end + 1) % Blueprint.ARMS[chosen.kind].size()
+	elif _joined:
+		_swing = wrapf(_swing + deg_to_rad(_tuning.free_turn_degrees), 0.0, TAU)
+	elif free:
 		angle = wrapf(angle + deg_to_rad(_tuning.free_turn_degrees), 0.0, TAU)
 	else:
 		turns = (turns + 1) % 4
@@ -85,7 +108,9 @@ func place() -> String:
 	if not problem.is_empty():
 		return problem
 	if free:
-		_outpost.build_free(chosen, _spot, angle)
+		_outpost.build_free(chosen, _spot, _facing)
+		_swing = 0.0
+		_end = 0
 	else:
 		_outpost.build(chosen, _square, turns)
 	built.emit()
@@ -105,28 +130,8 @@ func _process(_delta: float) -> void:
 
 
 func _aim() -> void:
-	_find_spot()
-	_show_joints()
-
-
-## Draws a grid wall already joined to its neighbors, so the corner shows before you build it.
-func _show_joints() -> void:
-	var joins := _aimed and not free and chosen.kind == Blueprint.WALL
-	_outpost.preview_wall(_square if joins and problem.is_empty() else Outpost.NOWHERE)
-	if joins:
-		var shape := [turns, _outpost.joined_to(_square)]
-		if shape != _wall_shape:
-			_wall_shape = shape
-			_ghost.mesh = Building.model_of(Blueprint.WALL, turns, shape[1])
-		# The wall model is already drawn the right way around.
-		_ghost.basis = Basis.IDENTITY
-	elif not _wall_shape.is_empty() and chosen != null:
-		_wall_shape = []
-		_ghost.mesh = Building.model_of(chosen.kind, 0, [])
-
-
-func _find_spot() -> void:
 	_aimed = false
+	_joined = false
 	_ghost.visible = false
 	problem = ""
 	if chosen == null or (_view.blend > 0.0 and _view.blend < 1.0):
@@ -143,15 +148,32 @@ func _find_spot() -> void:
 	var spot: Vector3 = rock.global_position if rock != null else hit["position"]
 	_aimed = true
 	if free:
-		_spot = _outpost.snug(chosen, Vector2(spot.x, spot.z), angle)
-		problem = _outpost.problem_with_free(chosen, _spot, angle)
+		_place_freely(Vector2(spot.x, spot.z), hit.get("collider") as Building)
+		problem = _outpost.problem_with_free(chosen, _spot, _facing)
 	else:
+		_facing = turns * PI * 0.5
 		_square = _outpost.snap(chosen, Vector2(spot.x, spot.z))
 		_spot = chosen.center_of(_square)
 		problem = _outpost.problem_with(chosen, _square, turns)
 	_look.albedo_color = FITS if problem.is_empty() else BLOCKED
 	_ghost.visible = true
-	_ghost.transform = Transform3D(Basis(Vector3.UP, -angle if free else -turns * PI * 0.5), _outpost.spot_for(_spot))
+	_ghost.transform = Transform3D(Basis(Vector3.UP, -_facing), _outpost.spot_for(_spot))
+
+
+## A wall piece joins the one end or side you aim at and nothing else. Anything else, or a
+## wall out in the open, goes right where you aim.
+func _place_freely(aim: Vector2, against: Building) -> void:
+	_facing = angle
+	if chosen.is_wall():
+		var joint := _outpost.wall_joint(aim, against)
+		if not joint.is_empty():
+			_joined = true
+			# The end that meets the joint has to point back the way it came.
+			var arm := Vector2(Blueprint.ARMS[chosen.kind][_end])
+			_facing = wrapf((-joint[1]).angle() - arm.angle() + _swing, 0.0, TAU)
+			_spot = joint[0] - arm.rotated(_facing) * Blueprint.GRID * 0.5
+			return
+	_spot = _outpost.snug(chosen, aim, angle)
 
 
 func _cast(layers: int, reach_on_foot: float) -> Dictionary:

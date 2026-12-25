@@ -20,6 +20,8 @@ func _init(tuning: Tuning, deposit_count: int) -> void:
 	_tuning = tuning
 	for blueprint: Blueprint in Blueprint.catalog(tuning):
 		_blueprints[blueprint.kind] = blueprint
+		for shape: Blueprint in blueprint.shapes:
+			_blueprints[shape.kind] = shape
 	for i: int in deposit_count:
 		deposits.append(tuning.deposit_ore)
 
@@ -34,6 +36,11 @@ func center_of(building: BuildingState) -> Vector2:
 
 func count(kind: StringName) -> int:
 	return buildings.reduce(func(total: int, building: BuildingState) -> int: return total + int(building.kind == kind), 0)
+
+
+## All wall pieces together, gates included.
+func count_walls() -> int:
+	return buildings.reduce(func(total: int, building: BuildingState) -> int: return total + int(Blueprint.is_wall_kind(building.kind)), 0)
 
 
 func can_afford(blueprint: Blueprint) -> bool:
@@ -175,6 +182,7 @@ func to_save() -> Dictionary:
 		"plates": plates,
 		"ore_loaded": ore_loaded,
 		"plates_taken": plates_taken,
+		"wall_pieces": true,
 		"deposits": deposits.duplicate(),
 		"buildings": buildings.map(func(building: BuildingState) -> Dictionary: return building.to_save()),
 	}
@@ -195,7 +203,40 @@ func load_save(data: Dictionary) -> void:
 		for entry: Variant in saved as Array:
 			if entry is Dictionary:
 				_load_building(entry as Dictionary)
+	if data.get("wall_pieces") != true:
+		_fix_old_walls()
 	link_drills()
+
+
+## Walls used to take their shape from the walls around them. Gives each one from such a
+## save the piece that looks the same, so an old base comes back unchanged.
+func _fix_old_walls() -> void:
+	const SIDES: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
+	var walls: Dictionary[Vector2i, BuildingState] = {}
+	for building: BuildingState in buildings:
+		if building.kind == Blueprint.WALL and not building.free:
+			walls[building.square] = building
+	for square: Vector2i in walls:
+		var wall := walls[square]
+		var joined: Array[int] = []
+		for i: int in SIDES.size():
+			if walls.has(square + SIDES[i]):
+				joined.append(i)
+		match joined.size():
+			1:
+				wall.turns = joined[0]
+			2:
+				wall.turns = joined[0]
+				if joined[1] - joined[0] != 2:
+					wall.kind = Blueprint.WALL_CORNER
+					# Right and up are neighbors too, going around the other way.
+					if joined == [0, 3]:
+						wall.turns = 3
+			3:
+				wall.kind = Blueprint.WALL_T
+				wall.turns = (6 - joined[0] - joined[1] - joined[2] + 1) % 4
+			4:
+				wall.kind = Blueprint.WALL_CROSS
 
 
 func _load_building(entry: Dictionary) -> void:

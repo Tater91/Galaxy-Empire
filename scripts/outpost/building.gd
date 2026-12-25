@@ -6,8 +6,9 @@ const HULL := Color(0.62, 0.60, 0.66)
 const DARK := Color(0.26, 0.25, 0.32)
 const TRIM := Color(0.85, 0.45, 0.20)
 const HOT := Color(1.0, 0.45, 0.10)
-const WALL_SIDES: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT, Vector2i.UP]
 const FOOTING: float = 1.4
+const GATE_LIGHT := Color(0.35, 0.95, 0.80)
+const DOOR_DROP: float = 1.42
 
 var state: BuildingState
 ## The part that shoots, on a turret.
@@ -25,14 +26,18 @@ var _pulse: MeshInstance3D
 var _pipe_from: Vector3
 var _pipe_to: Vector3
 var _age: float = 0.0
+## The moving part of a gate, and how far down it is: 0 shut, 1 open.
+var _door: MeshInstance3D
+var _door_shape: CollisionShape3D
+var _opened: float = 0.0
 
 
 func setup(new_state: BuildingState) -> void:
 	state = new_state
 	collision_layer = VerathPatch.LAYER_SOLID
 	collision_mask = 0
-	rotation.y = -state.angle if state.free else 0.0 if state.kind == Blueprint.WALL else -state.turns * PI * 0.5
-	_model = MeshKit.instance(model_of(state.kind, state.turns, []))
+	rotation.y = -state.facing()
+	_model = MeshKit.instance(model_of(state.kind))
 	add_child(_model)
 	match state.kind:
 		Blueprint.SMELTER:
@@ -41,8 +46,14 @@ func setup(new_state: BuildingState) -> void:
 		Blueprint.DRILL:
 			_solid(Vector3(2.6, 3.0, 2.6), Vector3(0, 1.5, 0))
 			_add_bit()
-		Blueprint.WALL:
-			show_wall([])
+		Blueprint.WALL, Blueprint.WALL_CORNER, Blueprint.WALL_T, Blueprint.WALL_CROSS:
+			for arm: Vector2i in Blueprint.ARMS[state.kind]:
+				var along := Vector3(arm.x, 0, arm.y)
+				_solid(Vector3(0.4, 1.5 + FOOTING, 0.4) + along.abs() * 0.8, Vector3(0, (1.5 - FOOTING) * 0.5, 0) + along * 0.4)
+		Blueprint.GATE:
+			for side: float in [-1.0, 1.0]:
+				_solid(Vector3(0.3, 1.7 + FOOTING, 0.45), Vector3(side * 0.85, (1.7 - FOOTING) * 0.5, 0))
+			_add_door()
 		Blueprint.LAMP:
 			_solid(Vector3(0.35, 3.2, 0.35), Vector3(0, 1.6, 0))
 			_add_light(Vector3(0, 3.0, 0), Color(0.75, 1.0, 0.88), 2.2, 13.0, self)
@@ -86,22 +97,6 @@ func _add_label() -> void:
 	_label.outline_size = 10
 	_label.visible = false
 	add_child(_label)
-
-
-## Joins a wall to the walls beside it.
-func show_wall(joined: Array[Vector2i]) -> void:
-	_model.mesh = model_of(Blueprint.WALL, state.turns, joined)
-	for child: Node in get_children():
-		if child is CollisionShape3D:
-			child.queue_free()
-	for arm: Vector2i in wall_arms(state.turns, joined):
-		var along := Vector3(arm.x, 0, arm.y)
-		_solid(Vector3(0.4, 1.5 + FOOTING, 0.4) + along.abs() * 0.8, Vector3(0, (1.5 - FOOTING) * 0.5, 0) + along * 0.4)
-
-
-## Only changes how a wall looks, to show what it would become.
-func preview_wall(joined: Array[Vector2i]) -> void:
-	_model.mesh = model_of(Blueprint.WALL, state.turns, joined)
 
 
 ## Draws the pipe from a drill to the smelter it feeds. Pass itself for no pipe.
@@ -163,16 +158,7 @@ func _update_label() -> void:
 	_label.modulate = Color(1.0, 0.45, 0.35).lerp(Color.WHITE, _soundness)
 
 
-static func wall_arms(turns: int, joined: Array[Vector2i]) -> Array[Vector2i]:
-	if joined.is_empty():
-		var along := WALL_SIDES[turns % 2]
-		return [along, -along]
-	if joined.size() == 1:
-		return [joined[0], -joined[0]]
-	return joined
-
-
-static func model_of(kind: StringName, turns: int, joined: Array[Vector2i]) -> ArrayMesh:
+static func model_of(kind: StringName) -> ArrayMesh:
 	var kit := MeshKit.new()
 	match kind:
 		Blueprint.SMELTER:
@@ -190,13 +176,19 @@ static func model_of(kind: StringName, turns: int, joined: Array[Vector2i]) -> A
 			kit.box(Vector3(0, 3.1, 0), Vector3(1.9, 0.5, 1.9), TRIM)
 			kit.box(Vector3(0, 3.6, 0), Vector3(1.0, 0.7, 1.0), DARK)
 			kit.box(Vector3(0, 3.7, 0.5), Vector3(0.5, 0.25, 0.1), Color(0.35, 0.95, 0.80), 0.8)
-		Blueprint.WALL:
+		Blueprint.WALL, Blueprint.WALL_CORNER, Blueprint.WALL_T, Blueprint.WALL_CROSS:
 			kit.box(Vector3(0, (1.6 - FOOTING) * 0.5, 0), Vector3(0.52, 1.6 + FOOTING, 0.52), DARK)
-			for arm: Vector2i in wall_arms(turns, joined):
+			for arm: Vector2i in Blueprint.ARMS[kind]:
 				var along := Vector3(arm.x, 0, arm.y)
 				var thick := Vector3.ONE - Vector3.UP - along.abs()
 				kit.box(along * 0.5 + Vector3(0, (1.4 - FOOTING) * 0.5, 0), along.abs() + thick * 0.3 + Vector3(0, 1.4 + FOOTING, 0), HULL)
 				kit.box(along * 0.5 + Vector3(0, 1.42, 0), along.abs() + thick * 0.4 + Vector3(0, 0.14, 0), TRIM)
+		Blueprint.GATE:
+			for side: float in [-1.0, 1.0]:
+				kit.box(Vector3(side * 0.85, (1.75 - FOOTING) * 0.5, 0), Vector3(0.3, 1.75 + FOOTING, 0.52), DARK)
+				kit.box(Vector3(side * 0.85, 1.8, 0), Vector3(0.34, 0.12, 0.56), TRIM)
+				kit.box(Vector3(side * 0.85, 1.45, 0), Vector3(0.12, 0.16, 0.58), GATE_LIGHT, 0.9)
+			kit.box(Vector3(0, (0.06 - FOOTING) * 0.5, 0), Vector3(1.4, 0.06 + FOOTING, 0.4), DARK)
 		Blueprint.LAMP:
 			kit.box(Vector3(0, (0.2 - FOOTING) * 0.5, 0), Vector3(0.7, 0.2 + FOOTING, 0.7), DARK)
 			kit.post(Vector3(0, 1.5, 0), 0.12, 0.08, 2.8, HULL)
@@ -217,13 +209,38 @@ static func _turret_base() -> MeshKit:
 	return kit
 
 
-func _solid(size: Vector3, at: Vector3) -> void:
+func _solid(size: Vector3, at: Vector3) -> CollisionShape3D:
 	var box := BoxShape3D.new()
 	box.size = size
 	var shape := CollisionShape3D.new()
 	shape.shape = box
 	shape.position = at
 	add_child(shape)
+	return shape
+
+
+## A gate's sliding panel. It drops into the ground to let you through.
+func _add_door() -> void:
+	_door = MeshKit.instance(door_model())
+	add_child(_door)
+	_door_shape = _solid(Vector3(1.4, 1.4, 0.3), Vector3(0, 0.7, 0))
+
+
+static func door_model() -> ArrayMesh:
+	var kit := MeshKit.new()
+	kit.box(Vector3(0, 0.7, 0), Vector3(1.4, 1.4, 0.2), HULL)
+	for height: float in [0.35, 0.75, 1.15]:
+		kit.box(Vector3(0, height, 0), Vector3(1.4, 0.1, 0.26), TRIM)
+	return kit.finish()
+
+
+## Slides a gate toward open or shut. Does nothing for anything else.
+func move_door(open: bool, amount: float) -> void:
+	if _door == null:
+		return
+	_opened = move_toward(_opened, 1.0 if open else 0.0, amount)
+	_door.position.y = -DOOR_DROP * _opened
+	_door_shape.position.y = 0.7 + _door.position.y
 
 
 func _add_fire() -> void:

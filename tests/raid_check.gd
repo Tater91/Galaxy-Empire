@@ -124,7 +124,9 @@ func _check_repairs() -> void:
 	game.outpost.hurt(building, 90.0)
 	await _face(building.position + Vector3(0, 0.9, 0), 3.0)
 	await _wait(0.1)
-	_check("a damaged piece says how to fix it", game._prompt().contains("Hold H to repair   (34%)"))
+	# Bolts from the wave before can still be in the air, so ask the wall how hurt it is.
+	var hurt_to := "%d%%" % ceili(game.outpost.state.soundness(state) * 100.0)
+	_check("a damaged piece says how to fix it (%s)" % game._prompt(), game._prompt().contains("Hold H to repair   (%s)" % hurt_to) and game.outpost.state.soundness(state) < 0.35)
 	await _shot("4_damaged_wall")
 	await _hold(KEY_H, 0.6)
 	var partly := game.outpost.state.soundness(state)

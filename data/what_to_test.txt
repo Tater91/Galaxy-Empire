@@ -2,26 +2,22 @@
 # Update it with every build. Lines starting with # are not shown.
 # A line without a dash is a heading. Keep it short enough to fit on one screen.
 
-Get ready
-- 5 builds a turret (15 plates) and starts a 3 minute countdown
-- They land at the red beam. G skips the wait
+Walls and camera
+- 3 again and again: straight, corner, T, cross, gate
+- Put a wall inside a square. It should stay straight
+- V, then aim at the end or side of a wall. R turns it there
+- Walk through a gate
+- Tab, hold the wheel, move up and down to swoop
 
-Wave 1: 6 Scouts
-- Are the rifle and launcher closer to even now?
-- Does the turret help without doing it all for you?
+Raid (they land at the red beam, G skips the wait)
+- 5 builds a turret (15 plates), starts 3 minutes
+- Rifle and launcher: closer to even now?
 - On foot, hold H at a smoking building to repair it
-
-Wave 2: 8 Scouts and a Breaker
-- Rifle shots bounce off the Breaker's front
-- Use the launcher, or shoot the glowing core on its back
-- Let it reach a wall. It should smash through
-
-Win or lose
-- Win once. Then press G and let it take your last smelter
-- Build a new smelter and press G to try again
-- Quit mid-raid. You should come back to just before it
+- Wave 2 Breaker: launcher, or shoot its glowing back
+- Win once, then let it take your last smelter
+- Quit mid-raid. You come back to just before it
 
 Tell Claude
+- Is 3 over and over a good way to pick a wall?
+- Is swooping the right way around, and the right speed?
 - Which wave was too easy or too hard?
-- Did you repair and move, or just stand and shoot?
-- Anything slow, stuck or confusing?

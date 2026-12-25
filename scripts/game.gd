@@ -484,7 +484,7 @@ func _outpost_step_done() -> bool:
 		Step.DRILL:
 			return state.count(Blueprint.DRILL) > 0
 		Step.WALLS:
-			return state.count(Blueprint.WALL) >= WALLS_WANTED
+			return state.count_walls() >= WALLS_WANTED
 		Step.GUNS:
 			return arms.tool != Arms.Tool.DRILL
 		Step.CALL:

@@ -16,6 +16,11 @@ extends Resource
 @export var lift_time: float = 0.9
 @export var overhead_fov: float = 50.0
 @export var overhead_tilt_degrees: float = 58.0
+## How far you can swoop: low toward the horizon, and up to looking almost straight down.
+@export var tilt_lowest_degrees: float = 14.0
+@export var tilt_highest_degrees: float = 86.0
+## Closest the overhead camera gets to the ground.
+@export var camera_clearance: float = 2.0
 @export var zoom_start: float = 38.0
 @export var zoom_min: float = 16.0
 @export var zoom_max: float = 80.0
@@ -81,6 +86,12 @@ extends Resource
 @export var smelter_ore: int = 20
 @export var drill_plates: int = 12
 @export var wall_plates: int = 2
+@export var gate_plates: int = 4
+## A gate opens when you are this close to it.
+@export var gate_opens_within: float = 2.8
+@export var gate_speed: float = 4.0
+## How close you have to aim to the end of a wall for the next piece to join it.
+@export var wall_end_reach: float = 0.9
 @export var lamp_plates: int = 3
 
 @export_group("You in a fight")
