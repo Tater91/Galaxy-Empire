@@ -29,7 +29,7 @@ func blueprint_of(building: BuildingState) -> Blueprint:
 
 
 func center_of(building: BuildingState) -> Vector2:
-	return blueprint_of(building).center_of(building.square)
+	return building.at if building.free else blueprint_of(building).center_of(building.square)
 
 
 func count(kind: StringName) -> int:
@@ -49,12 +49,25 @@ func dig(deposit: int) -> bool:
 
 
 func add(blueprint: Blueprint, square: Vector2i, turns: int) -> BuildingState:
-	ore -= blueprint.ore
-	plates -= blueprint.plates
 	var building := BuildingState.new()
-	building.kind = blueprint.kind
 	building.square = square
 	building.turns = turns
+	return _add(blueprint, building)
+
+
+func add_free(blueprint: Blueprint, at: Vector2, angle: float) -> BuildingState:
+	var building := BuildingState.new()
+	building.free = true
+	building.at = at
+	building.angle = angle
+	building.square = blueprint.square_at(at)
+	return _add(blueprint, building)
+
+
+func _add(blueprint: Blueprint, building: BuildingState) -> BuildingState:
+	ore -= blueprint.ore
+	plates -= blueprint.plates
+	building.kind = blueprint.kind
 	buildings.append(building)
 	link_drills()
 	return building
@@ -182,6 +195,11 @@ func _load_building(entry: Dictionary) -> void:
 	building.kind = kind
 	building.square = Vector2i(int(square[0]), int(square[1]))
 	building.turns = posmod(SaveFile.whole(entry, "turns"), 4)
+	var at := SaveFile.numbers(entry, "at")
+	if at.size() == 2:
+		building.free = true
+		building.at = Vector2(at[0], at[1])
+		building.angle = SaveFile.number(entry, "angle")
 	building.ore = maxi(0, SaveFile.whole(entry, "ore"))
 	building.plates = maxi(0, SaveFile.whole(entry, "plates"))
 	building.progress = clampf(SaveFile.number(entry, "progress"), 0.0, 1.0)

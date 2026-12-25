@@ -10,11 +10,11 @@ const KEYS: Dictionary[StringName, Array] = {
 	&"jump": [KEY_SPACE],
 	&"sprint": [KEY_SHIFT],
 	&"switch_view": [KEY_TAB],
-	&"turn_left": [KEY_Q],
-	&"turn_right": [KEY_E],
 	&"find_me": [KEY_F],
 	&"use": [KEY_E],
+	&"scan": [KEY_C],
 	&"rotate_piece": [KEY_R],
+	&"free_place": [KEY_V],
 	&"remove_piece": [KEY_X],
 	&"build_1": [KEY_1],
 	&"build_2": [KEY_2],
@@ -35,8 +35,14 @@ static func register() -> void:
 			var event := InputEventKey.new()
 			event.physical_keycode = key
 			InputMap.action_add_event(action, event)
-	if not InputMap.has_action(&"dig"):
-		InputMap.add_action(&"dig")
-		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
-		InputMap.action_add_event(&"dig", click)
+	_add_click(&"dig", MOUSE_BUTTON_LEFT)
+	_add_click(&"turn_camera", MOUSE_BUTTON_MIDDLE)
+
+
+static func _add_click(action: StringName, button: MouseButton) -> void:
+	if InputMap.has_action(action):
+		return
+	InputMap.add_action(action)
+	var click := InputEventMouseButton.new()
+	click.button_index = button
+	InputMap.action_add_event(action, click)

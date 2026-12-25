@@ -8,9 +8,9 @@ signal start_over_asked
 
 const INK := Color(0.92, 0.97, 0.94)
 const PANEL := Color(0.05, 0.08, 0.10, 0.72)
-const FIRST_PERSON_KEYS: String = "WASD walk   |   Shift run   |   Space jump   |   Hold left-click dig or shoot   |   Q change tool   |   E use   |   1-4 build   |   X take down   |   G fight   |   Tab lift the camera   |   Esc menu"
-const OVERHEAD_KEYS: String = "WASD slide   |   Wheel zoom   |   Q E turn   |   F find yourself   |   Left-click pick   |   Right-click send   |   1-4 build   |   X take down   |   Tab drop back in"
-const BUILDING_KEYS: String = "Left-click put it down   |   R turn it   |   Right-click or the same number to stop   |   Tab switch view"
+const FIRST_PERSON_KEYS: String = "WASD walk   |   Shift run   |   Space jump   |   Hold left-click dig or shoot   |   Q change tool   |   C scan   |   E use   |   1-4 build   |   X take down   |   G fight   |   Tab lift the camera   |   Esc menu"
+const OVERHEAD_KEYS: String = "WASD slide   |   Wheel zoom   |   Hold the wheel and move to turn   |   C scan   |   F find yourself   |   Left-click pick   |   Right-click send   |   1-4 build   |   X take down   |   Tab drop back in"
+const BUILDING_KEYS: String = "Left-click put it down   |   R turn it   |   V %s   |   Right-click or the same number to stop   |   Tab switch view"
 const NOTE_TIME: float = 2.5
 
 var _task: Label
@@ -24,6 +24,7 @@ var _note: Label
 var _note_left: float = 0.0
 var _overhead: bool = false
 var _building: bool = false
+var _free: bool = false
 var _start_over: Button
 var _fight_warning: Label
 var _cards: Dictionary[Blueprint, Label] = {}
@@ -65,8 +66,9 @@ func show_view(overhead: bool) -> void:
 
 
 ## Lights up the piece being placed and grays out what you can't pay for yet.
-func show_choice(chosen: Blueprint, state: OutpostState) -> void:
+func show_choice(chosen: Blueprint, state: OutpostState, free: bool) -> void:
 	_building = chosen != null
+	_free = free
 	_update_keys()
 	for blueprint: Blueprint in _cards:
 		var card := _cards[blueprint]
@@ -88,7 +90,8 @@ func show_note(text: String) -> void:
 
 
 func _update_keys() -> void:
-	_keys.text = BUILDING_KEYS if _building else (OVERHEAD_KEYS if _overhead else FIRST_PERSON_KEYS)
+	var building := BUILDING_KEYS % ("back to the grid" if _free else "place freely")
+	_keys.text = building if _building else (OVERHEAD_KEYS if _overhead else FIRST_PERSON_KEYS)
 
 
 func show_task(text: String) -> void:

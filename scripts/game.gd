@@ -4,7 +4,7 @@ extends Node3D
 ## Stage 1 is the camera switch. Stage 2 is mining, the smelter, building and saving.
 ## Stage 3 is the Remnant raid. Only its first part, the guns, is in so far.
 
-enum Step { WALK, LIFT, PICK, SEND, DROP, DIG, SMELTER, LOAD, DRILL, WALLS, GUNS, CALL, FIGHT, DONE }
+enum Step { WALK, LIFT, PICK, SEND, DROP, SCAN, DIG, SMELTER, LOAD, DRILL, WALLS, GUNS, CALL, FIGHT, DONE }
 
 const TASKS: Dictionary[Step, String] = {
 	Step.WALK: "Look around with the mouse and walk with W A S D",
@@ -12,7 +12,8 @@ const TASKS: Dictionary[Step, String] = {
 	Step.PICK: "Left-click the white drone",
 	Step.SEND: "Right-click the ground to send it somewhere",
 	Step.DROP: "Press Tab again to drop back into your body",
-	Step.DIG: "Find a rock with orange crystals. Stand close and hold left-click to dig 20 ore",
+	Step.SCAN: "Press C to scan for ore",
+	Step.DIG: "Follow an orange mark to an ore rock. Stand close and hold left-click to dig 20 ore",
 	Step.SMELTER: "Press 1, aim at flat ground near an ore rock, and left-click to build a smelter",
 	Step.LOAD: "Dig more ore. Press E at the smelter to load it, and again to take plates",
 	Step.DRILL: "Get 12 plates, press 2, and put a drill on an ore rock near the smelter",
@@ -43,6 +44,8 @@ var settings: Settings = Settings.new()
 @onready var fight: Fight = $Fight
 @onready var arms: Arms = $Arms
 @onready var fight_hud: FightHud = $Hud/FightHud
+@onready var scanner: Scanner = $Scanner
+@onready var scan_hud: ScanHud = $Hud/ScanHud
 @onready var hud: Hud = $Hud
 
 var _since_save: float = 0.0
@@ -50,7 +53,7 @@ var _since_save: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for part: Node in [world, player, view, commander, drone, outpost, builder, hand_drill, sounds, fight, arms]:
+	for part: Node in [world, player, view, commander, drone, outpost, builder, hand_drill, sounds, fight, arms, scanner]:
 		part.process_mode = Node.PROCESS_MODE_PAUSABLE
 	Controls.register()
 	settings.lift_time = tuning.lift_time
@@ -71,7 +74,10 @@ func _ready() -> void:
 	Sounds.set_volume(settings.volume)
 	fight.setup(tuning, world, player, sounds)
 	arms.setup(tuning, view, player, fight, hand_drill)
+	scanner.setup(tuning)
+	scanner.add_source(outpost.ore_finds)
 	_load_game()
+	scan_hud.setup(scanner, player, view)
 	fight_hud.setup(tuning, player, arms, fight, view)
 	hud.setup(settings, outpost.blueprints)
 	hud.show_view(false)
@@ -86,6 +92,7 @@ func _ready() -> void:
 	player.went_down.connect(_let_go)
 	player.woke_up.connect(func() -> void: player.wake_at(outpost.wake_spot()))
 	fight.won.connect(_on_fight_won)
+	scanner.finished.connect(_on_scan_finished)
 	_update_mouse()
 
 
@@ -99,7 +106,7 @@ func _process(delta: float) -> void:
 	if fight.active:
 		status += "\nScouts left: %d" % fight.scouts.size()
 	hud.show_status(status)
-	hud.show_choice(builder.chosen, outpost.state)
+	hud.show_choice(builder.chosen, outpost.state, builder.free)
 	hud.show_prompt(_prompt())
 	if get_tree().paused:
 		return
@@ -111,6 +118,8 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_released(&"dig"):
 		_let_go()
+	if event.is_action_released(&"turn_camera"):
+		view.stop_turning()
 	if event.is_action_pressed(&"menu"):
 		_set_paused(not get_tree().paused)
 		get_viewport().set_input_as_handled()
@@ -122,6 +131,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"call_fight"):
 		_call_fight()
+	elif event.is_action_pressed(&"scan"):
+		_scan()
 	elif player.down and not view.overhead:
 		_look_input(event)
 	elif _building_input(event):
@@ -166,6 +177,26 @@ func _call_fight() -> void:
 	hud.show_note("%d Remnant Scouts are coming. The yellow mark shows where from" % tuning.scouts_called)
 
 
+## From above, the drone you picked does the scanning. Otherwise it starts from your body.
+func _scan() -> void:
+	var by_drone := view.overhead and commander.chosen != null
+	if player.down and not by_drone:
+		return
+	if scanner.scan(commander.chosen.global_position if by_drone else player.global_position):
+		sounds.play(&"scan", -10.0)
+	else:
+		hud.show_note("The scanner is charging")
+
+
+func _on_scan_finished(count: int, nearest: OreFind) -> void:
+	if count == 0:
+		hud.show_note("No ore within %d m. Move and scan again" % roundi(tuning.scan_range))
+		return
+	sounds.play(&"found", -10.0)
+	var places := "1 place" if count == 1 else "%d places" % count
+	hud.show_note("Ore in %s. The closest is %d m away" % [places, roundi(scanner.start.distance_to(nearest.spot))])
+
+
 func _on_fight_won() -> void:
 	sounds.play(&"clear", -6.0)
 	hud.show_note("All clear")
@@ -195,6 +226,7 @@ func save_game() -> void:
 		"drone_order": [drone.order_spot.x, drone.order_spot.z] if drone.has_order else [],
 		"fights_won": fight.fights_won,
 		"outpost": outpost.state.to_save(),
+		"found": scanner.found.keys(),
 	})
 	if result != OK:
 		push_warning("Could not save: %s" % error_string(result))
@@ -222,6 +254,10 @@ func _load_game() -> void:
 	var saved: Variant = data.get("outpost")
 	if saved is Dictionary:
 		outpost.load_save(saved as Dictionary)
+	var found: Variant = data.get("found")
+	if found is Array:
+		for id: Variant in found as Array:
+			scanner.found[str(id)] = true
 	var drone_at := SaveFile.numbers(data, "drone")
 	if drone_at.size() == 2:
 		drone.position = world.on_ground(drone_at[0], drone_at[1]) + Vector3(0, tuning.drone_hover_height, 0)
@@ -262,7 +298,11 @@ func _building_input(event: InputEvent) -> bool:
 		return true
 	if builder.chosen == null:
 		return false
-	if event.is_action_pressed(&"rotate_piece"):
+	if event.is_action_pressed(&"free_place"):
+		builder.toggle_free()
+		return true
+	# Placing freely, holding the key keeps it turning.
+	if event.is_action_pressed(&"rotate_piece", builder.free):
 		builder.turn()
 		return true
 	var click := event as InputEventMouseButton
@@ -318,6 +358,8 @@ func _prompt() -> String:
 func _outpost_step_done() -> bool:
 	var state := outpost.state
 	match step:
+		Step.SCAN:
+			return not scanner.found.is_empty() or state.ore > 0 or state.count(Blueprint.SMELTER) > 0
 		Step.DIG:
 			return state.ore >= tuning.smelter_ore or state.count(Blueprint.SMELTER) > 0
 		Step.SMELTER:
@@ -341,14 +383,21 @@ func _overhead_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"find_me"):
 		view.find_player()
 		return
+	if event.is_action_pressed(&"turn_camera"):
+		view.start_turning()
+		return
+	if event is InputEventMouseMotion and view.turning:
+		view.turn((event as InputEventMouseMotion).screen_relative)
+		return
 	var click := event as InputEventMouseButton
 	if click == null or not click.pressed:
 		return
+	var spot := view.aim_point() if view.turning else click.position
 	match click.button_index:
 		MOUSE_BUTTON_LEFT:
-			commander.pick_at(click.position)
+			commander.pick_at(spot)
 		MOUSE_BUTTON_RIGHT:
-			commander.order_at(click.position)
+			commander.order_at(spot)
 		MOUSE_BUTTON_WHEEL_UP:
 			view.zoom(-1.0)
 		MOUSE_BUTTON_WHEEL_DOWN:
@@ -380,6 +429,7 @@ func _set_paused(paused: bool) -> void:
 		settings.save_to_disk()
 	elif paused and not get_tree().paused:
 		_let_go()
+		view.stop_turning()
 		save_game()
 	get_tree().paused = paused
 	hud.show_menu(paused, fight.active)

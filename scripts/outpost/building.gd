@@ -26,7 +26,7 @@ func setup(new_state: BuildingState) -> void:
 	state = new_state
 	collision_layer = VerathPatch.LAYER_SOLID
 	collision_mask = 0
-	rotation.y = 0.0 if state.kind == Blueprint.WALL else -state.turns * PI * 0.5
+	rotation.y = -state.angle if state.free else 0.0 if state.kind == Blueprint.WALL else -state.turns * PI * 0.5
 	_model = MeshKit.instance(model_of(state.kind, state.turns, []))
 	add_child(_model)
 	match state.kind:
@@ -68,6 +68,11 @@ func show_wall(joined: Array[Vector2i]) -> void:
 	for arm: Vector2i in wall_arms(state.turns, joined):
 		var along := Vector3(arm.x, 0, arm.y)
 		_solid(Vector3(0.4, 1.5 + FOOTING, 0.4) + along.abs() * 0.8, Vector3(0, (1.5 - FOOTING) * 0.5, 0) + along * 0.4)
+
+
+## Only changes how a wall looks, to show what it would become.
+func preview_wall(joined: Array[Vector2i]) -> void:
+	_model.mesh = model_of(Blueprint.WALL, state.turns, joined)
 
 
 ## Draws the pipe from a drill to the smelter it feeds. Pass itself for no pipe.

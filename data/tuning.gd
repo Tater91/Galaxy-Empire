@@ -22,7 +22,8 @@ extends Resource
 @export var zoom_step: float = 0.12
 ## Overhead sliding speed, as a share of the zoom distance per second.
 @export var pan_speed: float = 0.95
-@export var turn_speed_degrees: float = 100.0
+## Overhead turning while the mouse wheel is held in, next to the speed you look around on foot.
+@export var drag_turn: float = 1.2
 ## How see-through the treetops get from above. 0 is solid, 1 is gone.
 @export var treetop_fade: float = 0.82
 ## How close to a unit a click must land, in pixels.
@@ -51,6 +52,15 @@ extends Resource
 @export var deposits_near: int = 3
 @export var deposits_far: int = 13
 
+@export_group("Scanner")
+## How far the pulse reaches, in meters, and how many seconds it takes to get there.
+@export var scan_range: float = 60.0
+@export var scan_time: float = 1.6
+## Seconds before you can scan again.
+@export var scan_wait: float = 4.0
+## Seconds the marks stay on screen when you are on foot.
+@export var scan_marks_last: float = 25.0
+
 @export_group("Machines")
 @export var ore_per_plate: int = 2
 @export var smelt_time: float = 1.5
@@ -66,6 +76,8 @@ extends Resource
 @export var build_reach: float = 14.0
 ## Most the ground may rise or fall under a piece.
 @export var steepest_drop: float = 1.4
+## Degrees per press of R when placing freely. Holding it keeps turning.
+@export var free_turn_degrees: float = 15.0
 @export var smelter_ore: int = 20
 @export var drill_plates: int = 12
 @export var wall_plates: int = 2

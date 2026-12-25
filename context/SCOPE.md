@@ -4,6 +4,12 @@
 
 Part 1 is done when Scott can call in a few Scouts, fight them with the rifle and the launcher, go down, wake up at his base and win. The question it answers: are the guns fun by themselves?
 
+**Changes Scott asked for after playing stage 2** (2026-12-24), built on their own branch on top of part 1 and passing their automatic checks. Not tested in game yet:
+- An ore scanner (C). It already accepts buried ore, which doesn't exist yet.
+- Free placing (V) next to the build grid, so pieces can touch and turn any way.
+- The wall preview shows the corner it is about to make.
+- Holding the mouse wheel in turns the overhead camera. Q and E no longer do.
+
 **Done and merged**, both played by Scott on 2026-12-24:
 - Stage 1, Camera switch. Felt smooth. He will watch the switch more closely next time, so its timing stays easy to change.
 - Stage 2, Outpost.
@@ -37,4 +43,4 @@ Space, ships, trading, diplomacy, other planets, block-built ships and blueprint
 ## Later
 - Sounds for digging, the smelter and building (only the fight has sound so far).
 - Drones that carry ore from drills too far away to feed a smelter.
-- A way to see far-off ore rocks without walking the whole patch.
+- Drones that go and dig ore themselves, can be attacked while doing it, and may need defenders. Scott is not sure he wants the drill to send ore by itself for good; it stays for now.
