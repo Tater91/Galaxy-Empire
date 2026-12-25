@@ -372,7 +372,7 @@ Stages 1 to 3 make up the first playable piece, **Verath Outpost**.
 ## 🧩 To Be Designed
 Filled in when each one's stage comes up.
 
-- **Look:** simple, stylized shapes with strong green and purple color
+- **Look:** like Empyrion, but more polished. Worn painted metal, rust soil, green and purple plants. See the [style guide](context/STYLE_GUIDE.md)
 - **Saving:** stage 2. Game state is kept as plain data from the start so it can be saved
 - **Damage and health numbers:** stage 3
 - **Decided after the stage 1 playtest:** how fast the camera lifts in a fight, and whether the fight slows down while you are overhead
