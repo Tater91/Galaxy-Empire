@@ -13,17 +13,20 @@ Mine ore, smelt plates, build a turret and drones, then hold off one Remnant rai
 1. Camera switch
 2. Outpost: mining, smelter, building, saving
 3. Raid: weapons, drones, turret, Remnant attack
-4. Liftoff, in three playable parts:
-   - 4A: fly one premade block ship to one space sector and land
+4. Liftoff. First, a small test that shifts the world around the player as they travel, because that is hard to add late. Then three playable parts:
+   - 4A: fly one premade block ship to one space sector, use the top-down view there, and land
    - 4B: build and change your own ship from blocks
    - 4C: save blueprints, build from them, a few premade ships
-5. Trade: one station, one automatic supply route
+5. Space outpost, in three playable parts:
+   - 5A: mine asteroids by hand, then by ordering a ship
+   - 5B: one station, one factory, one asteroid mine, and a Remnant raid in space
+   - 5C: a small sector map to jump around, and one automatic supply route
 6. Rivals: The Remnant expands by itself, then The Free Colonies
-7. Galaxy: more planets and systems, hyperjump
+7. Galaxy: more planets and systems, hyperjump, the full sector map
 8. Finish: art, sound, menus, tuning
 
 ## Out of bounds until their stage
-Space, ships, trading, diplomacy, other planets, block-built ships and blueprints (stage 4), block-built bases (decided after stage 6), finished art. Multiplayer is not planned.
+Space, ships, trading, diplomacy, other planets, block-built ships and blueprints (stage 4), asteroid mining, space stations and the sector map (stage 5), block-built bases and stations (decided after stage 6), finished art. Multiplayer is not planned.
 
 ## Later
 Nothing yet.
