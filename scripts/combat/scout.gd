@@ -95,7 +95,7 @@ func _choose_prey() -> void:
 
 ## The middle of what it shoots at.
 func _aim() -> Vector3:
-	return prey.position + Vector3(0, 1.0, 0) if is_instance_valid(prey) else _player.chest()
+	return Loop.near(prey.position + Vector3(0, 1.0, 0) if is_instance_valid(prey) else _player.chest(), position)
 
 
 func _pushed(push: Vector3) -> void:

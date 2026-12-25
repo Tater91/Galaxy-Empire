@@ -36,6 +36,7 @@ var _ring: MeshInstance3D
 func setup(tuning: Tuning, world: VerathPatch, spot: Vector3) -> void:
 	_tuning = tuning
 	_world = world
+	add_to_group(VerathPatch.LOOPS)
 	position = spot + Vector3(0, tuning.drone_hover_height, 0)
 	_model = MeshKit.instance(_build_model())
 	add_child(_model)
@@ -57,7 +58,8 @@ func _physics_process(delta: float) -> void:
 	_age += delta
 	var wanted := Vector3.ZERO
 	if has_order:
-		var to_go := Vector3(order_spot.x - position.x, 0, order_spot.z - position.z)
+		var way := Loop.flat(position, order_spot)
+		var to_go := Vector3(way.x, 0, way.y)
 		var distance := to_go.length()
 		if distance < _closest - 0.05:
 			_closest = distance
@@ -80,7 +82,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _push_out_of_obstacles() -> void:
-	for thing: Vector3 in _world.obstacles:
+	for thing: Vector3 in _world.obstacles.around(Vector2(position.x, position.z), _tuning.drone_radius):
 		var away := Vector2(position.x - thing.x, position.z - thing.y)
 		var needed := thing.z + _tuning.drone_radius * 0.8
 		var distance := away.length()

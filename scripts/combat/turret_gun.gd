@@ -51,7 +51,7 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(target) or target.health <= 0.0 or target.leaving:
 		target = null
 		return
-	var way := target.global_position - global_position
+	var way := Loop.near(target.global_position, global_position) - global_position
 	var wanted := Basis.looking_at(way.normalized(), Vector3.UP) if absf(way.normalized().y) < 0.99 else global_basis
 	var turned := global_basis.get_rotation_quaternion().slerp(wanted.get_rotation_quaternion(), 1.0 - exp(-9.0 * delta))
 	global_basis = Basis(turned)
@@ -65,7 +65,7 @@ func _nearest_seen() -> Raider:
 	var best: Raider = null
 	var nearest := _tuning.turret_range
 	for raider: Raider in _fight.raiders:
-		var away := raider.global_position.distance_to(global_position)
+		var away := Loop.near(raider.global_position, global_position).distance_to(global_position)
 		if away < nearest and _sees(raider):
 			nearest = away
 			best = raider
@@ -73,5 +73,5 @@ func _nearest_seen() -> Raider:
 
 
 func _sees(raider: Raider) -> bool:
-	var line := PhysicsRayQueryParameters3D.create(global_position, raider.global_position, VerathPatch.LAYER_GROUND | VerathPatch.LAYER_SOLID, [_base.get_rid()])
+	var line := PhysicsRayQueryParameters3D.create(global_position, Loop.near(raider.global_position, global_position), VerathPatch.LAYER_GROUND | VerathPatch.LAYER_SOLID, [_base.get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(line).is_empty()

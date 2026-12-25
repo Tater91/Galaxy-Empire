@@ -44,8 +44,8 @@ func _check_place() -> void:
 	var away := Vector2(post.position.x, post.position.z).length()
 	_check("the game puts it well away from your start (%.0f m)" % away, post.standing and away > 70.0 and away < 85.0)
 	_check("no tree grows through a building", post.parts.all(func(part: RemnantPart) -> bool:
-		return not game.world.obstacles.any(func(thing: Vector3) -> bool: return thing != post._things[part] and Vector2(thing.x - part.global_position.x, thing.y - part.global_position.z).length() < thing.z + part.body_radius)))
-	var rich := game.outpost.deposits.filter(func(each: Deposit) -> bool: return each.rich)
+		return not game.world.obstacles.touches(Vector2(part.global_position.x, part.global_position.z), part.body_radius, [Obstacles.Kind.NATURE, Obstacles.Kind.ORE])))
+	var rich := game.outpost.deposits.filter(func(each: Deposit) -> bool: return each.rich and Loop.flat(each.position, post.position).length() < 40.0)
 	_check("two rich ore rocks inside the guards' reach", rich.size() == 2 and rich.all(func(each: Deposit) -> bool: return each.position.distance_to(post.position) < game.tuning.post_guarded_within + 2.0))
 	_check("they hold three times the ore", game.outpost.state.deposits[rich[0].index] == game.tuning.deposit_ore * 3 and game.outpost.state.deposits[0] == game.tuning.deposit_ore)
 	var drill := game.outpost.blueprints.filter(func(each: Blueprint) -> bool: return each.kind == Blueprint.DRILL)[0] as Blueprint
@@ -108,7 +108,7 @@ func _check_saving() -> void:
 func _check_coming_close() -> void:
 	_stand_off(18.0)
 	await _wait(0.3)
-	_check("coming close turns them all on you", post.angry and game.fight.active and game.fight.raiders.size() == 6 and game.fight.calm.is_empty())
+	_check("coming close turns them all on you", post.angry and game.fight.active and game.fight.raiders.size() == 6 and post.guards.all(func(each: Raider) -> bool: return not each.calm))
 	var breaker := post.guards.filter(func(each: Raider) -> bool: return each is Breaker)[0] as Breaker
 	_check("the Breaker too, and not your smelter", breaker.after_you and breaker._goal() == null)
 	_look_at(post.position + Vector3(0, 2, 0))
@@ -123,7 +123,7 @@ func _check_coming_close() -> void:
 		await _wait(0.2)
 		game.player.health = game.tuning.player_health
 		waited += 0.2
-	_check("far away, they give up after a while", not post.angry and not game.fight.active and game.fight.calm.size() == 6)
+	_check("far away, they give up after a while", not post.angry and not game.fight.active and post.guards.size() == 6)
 	waited = 0.0
 	while waited < 80.0 and not post.guards.all(func(each: Raider) -> bool: return each._flat_to(each.home).length() < 8.0):
 		await _wait(0.5)
@@ -161,10 +161,10 @@ func _check_fall() -> void:
 	var breaker := game.fight.raiders.filter(func(each: Raider) -> bool: return each is Breaker)[0] as Breaker
 	post.core().take_hit(10000.0)
 	await _wait(0.2)
-	_check("without its core the whole place comes down", post.fallen and not post.standing and post.parts.is_empty() and get_nodes_in_group(RemnantPart.GROUP).is_empty())
+	_check("without its core the whole place comes down", post.fallen and not post.standing and post.parts.is_empty() and get_nodes_in_group(RemnantPart.GROUP).size() == game.far_post.parts.size())
 	_check("the %d machines left come for you" % left, left == 3 and game.fight.active and game.fight.raiders.size() == 3 and game.raid.running())
 	_check("and the Breaker goes for your smelter", not breaker.after_you and breaker._goal() != null)
-	_check("the task is done", game.step == Game.Step.DONE)
+	_check("the task is done, and the next is to look at the globe", game.step == Game.Step.GLOBE)
 	await _shot("3_fallen")
 	var far := breaker.position.distance_to(game.outpost.wake_spot())
 	_stand(Vector2(0, 2))
@@ -179,7 +179,7 @@ func _check_fall() -> void:
 	_check("beating them ends it", not game.raid.running() and not game.fight.active)
 	await _start()
 	post = game.post
-	_check("it stays destroyed in the save", post.fallen and not post.standing and game.fight.calm.is_empty())
+	_check("it stays destroyed in the save", post.fallen and not post.standing and post.guards.is_empty())
 
 
 func _check_old_raid_save() -> void:

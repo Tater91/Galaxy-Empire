@@ -12,6 +12,7 @@ var _life: float
 
 func setup(spot: Vector3, size: float, color: Color, bits: int, life: float = 0.35) -> void:
 	position = spot
+	add_to_group(VerathPatch.LOOPS)
 	_size = size
 	_life = life
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF

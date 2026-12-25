@@ -4,6 +4,12 @@
 
 4A is done when Scott can walk or sprint all the way around a map about 1.2 km across, split into 9 zones, and come back to where he started without seeing or feeling the seam. It has a basic mini map and a global map that shows the planet as a globe with its zones. The guns and base building from stages 1 to 3 still work on it. Find out whether raiders and drones can chase across the seam, and how many zones can be busy at once.
 
+**4A is built (0.6.0) and passes its automatic checks. Not tested in game yet.** What the checks found:
+- The edge can be hidden. There is no edge: the ground is laid in 80 m tiles, and every tile and machine is kept at the copy nearest to you. Far ground sinks behind the horizon before a tile is moved.
+- Scouts, outpost guards and the Breaker cross it after you, and the drone takes the short way over it. In normal play the outpost guards give up after about 60 m, long before the edge, so the check made them stubborn to try it.
+- All 9 zones can be busy at once, at least with 12 machines each (108 on top of the 12 guards already there): about 10 of the 16.7 milliseconds a step has, on the slow cloud computer, with some peaks over. Not measured on Scott's PC, and zones full of buildings are not measured.
+- Claude's choices, not Scott's: the zone names and what grows in each, a second Remnant outpost in The Old Watch so there is somewhere to go, home shown as his until claiming comes in 4B, and raiders on the maps only once seen or scanned.
+
 **The shape of the game** (Scott, 2026-12-25): overhead is only for building and orders, all his fighting is in first person, no digging on planets, and a planet that loops, split into zones that you must own to build and mine in. The ground is flat and loops. It is not a real ball.
 
 **Underground is out** (Scott, 2026-12-25). No tunnels, mines or bases below ground, so the outpost no longer waits on the ground. Drills go on surface deposits. The digging work moves to asteroids in stage 5.

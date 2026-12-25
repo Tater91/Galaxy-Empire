@@ -166,4 +166,4 @@ func _join_end(index: int, onward: int) -> void:
 
 func _wall_stands_on(square: Vector2i) -> bool:
 	return _outpost.state.buildings.any(func(each: BuildingState) -> bool:
-		return not each.free and each.square == square and Blueprint.is_wall_kind(each.kind))
+		return not each.free and each.square == Loop.home_square(square) and Blueprint.is_wall_kind(each.kind))

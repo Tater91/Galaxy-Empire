@@ -15,6 +15,7 @@ var _crystals: MeshInstance3D
 func setup(new_index: int, is_rich: bool = false) -> void:
 	index = new_index
 	rich = is_rich
+	add_to_group(VerathPatch.LOOPS)
 	collision_layer = VerathPatch.LAYER_SOLID
 	collision_mask = 0
 	var ball := SphereShape3D.new()

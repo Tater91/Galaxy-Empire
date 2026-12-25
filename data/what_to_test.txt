@@ -2,18 +2,24 @@
 # Update it with every build. Lines starting with # are not shown.
 # A line without a dash is a heading. Keep it short enough to fit on one screen.
 
-Gate on a corner (new)
-- 3, wheel to the gate, aim beside a corner: the corner reaches out to it
-- Try every side of the corner, on foot and from above
-- Take the gate down with X: the corner goes back to how it was
-- Drag a wall off the closed side of a corner: no gap there either
+The looping planet (new)
+- Pick a direction and sprint. About 2 and a half minutes brings you back to your base
+- Did you ever see or feel where the map loops? A jump, a line, things popping up?
+- Far from home, go overhead (Tab) and back
 
-Still to try, if you haven't
-- E on a gate: it stays shut. E again: it opens by itself
-- On foot, hold H at a damaged building. The price shows first
-- Put a drill on the yellow ore by the old outpost: twice as fast
+The maps (new)
+- Can you find your base with the mini map?
+- Guards show on the mini map only once you look at them or scan (C)
+- M opens and closes the globe. Drag to spin it
+
+The Old Watch (new)
+- A second Remnant outpost. Find it on the globe, then walk there
+- Do its guards come after you? Destroy its core
+
+Still working?
+- Your base is all there. Build, drill, smelt and shoot like before
+- Put a gate on each side of a corner. Any gap left?
 
 Tell Claude
-- Is there still a gap anywhere? Which pieces?
-- Did a wall join up when you didn't want it to?
-- Repair price fair? Rich ore worth it?
+- Is it too much walking? Too big, too small?
+- Do the zones look different enough?

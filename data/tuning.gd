@@ -42,6 +42,10 @@ extends Resource
 
 @export_group("Verath")
 @export var world_seed: int = 7
+## Meters all the way around the planet. It has to divide evenly by 3 zones, by the 80 m
+## ground tiles and by the 12 m squares obstacles are sorted into: 1200, 2400 or 3600.
+@export var planet_size: float = 1200.0
+## The ground around home that was there before the planet looped. The plant counts are for it.
 @export var patch_size: float = 240.0
 @export var tree_count: int = 300
 @export var fern_count: int = 2200

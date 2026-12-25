@@ -31,7 +31,7 @@ func _init(taken: Dictionary[Vector2i, BuildingState], new_kind: StringName, squ
 	var joins := _follow(square) or kind == Blueprint.GATE if not own_turn else true
 	for side: int in SIDES.size():
 		if _points(kind, turns, side):
-			var beside: BuildingState = _taken.get(square + SIDES[side])
+			var beside: BuildingState = _taken.get(Loop.home_square(square + SIDES[side]))
 			var arm := _loose_arm(beside, side)
 			if arm >= 0:
 				bends[beside] = [Blueprint.WALL_CORNER, corner_turns(arm, (side + 2) % 4)]
@@ -46,7 +46,7 @@ func _follow(square: Vector2i) -> bool:
 	var closed_sides: Array[int] = []
 	var walls := 0
 	for side: int in SIDES.size():
-		var beside: BuildingState = _taken.get(square + SIDES[side])
+		var beside: BuildingState = _taken.get(Loop.home_square(square + SIDES[side]))
 		if _reaches(beside, (side + 2) % 4):
 			ends.append(side)
 		elif _loose_arm(beside, side) >= 0:
@@ -97,11 +97,11 @@ static func shape_with(sides: Array) -> Array:
 ## wall beside it points at its square and nothing meets it straight on. True if it did.
 func corner_toward(square: Vector2i, onward: int) -> bool:
 	var back := (onward + 2) % 4
-	var behind: BuildingState = _taken.get(square + SIDES[back])
+	var behind: BuildingState = _taken.get(Loop.home_square(square + SIDES[back]))
 	if kind != Blueprint.WALL or _reaches(behind, onward) or (behind != null and bends.has(behind)):
 		return false
 	for side: int in [(onward + 1) % 4, (onward + 3) % 4]:
-		if _reaches(_taken.get(square + SIDES[side]), (side + 2) % 4):
+		if _reaches(_taken.get(Loop.home_square(square + SIDES[side])), (side + 2) % 4):
 			kind = Blueprint.WALL_CORNER
 			turns = corner_turns(side, onward)
 			return true
@@ -121,7 +121,7 @@ func _loose_arm(wall: BuildingState, side: int) -> int:
 
 
 func _joined(wall: BuildingState, side: int) -> bool:
-	return _reaches(_taken.get(wall.square + SIDES[side]), (side + 2) % 4)
+	return _reaches(_taken.get(Loop.home_square(wall.square + SIDES[side])), (side + 2) % 4)
 
 
 static func _reaches(wall: BuildingState, side: int) -> bool:

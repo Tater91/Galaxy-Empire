@@ -59,8 +59,8 @@ func _draw_mark(find: OreFind, on_foot: bool, strength: float) -> void:
 		spot = middle + way * minf(room.x / maxf(absf(way.x), 0.001), room.y / maxf(absf(way.y), 0.001))
 		draw_colored_polygon([spot + way * 26.0, spot + way * 15.0 + way.orthogonal() * 9.0, spot + way * 15.0 - way.orthogonal() * 9.0], Color(ORE, strength))
 	var color := Color(ORE if find.left > 0 else EMPTY, strength)
-	draw_colored_polygon(_diamond(spot, 11.0), Color(BACK, strength * 0.8))
-	draw_colored_polygon(_diamond(spot, 7.0), color)
+	draw_colored_polygon(diamond(spot, 11.0), Color(BACK, strength * 0.8))
+	draw_colored_polygon(diamond(spot, 7.0), color)
 	if seen:
 		var words := words_for(find, _player.global_position if on_foot else Vector3.INF)
 		var font := get_theme_default_font()
@@ -80,5 +80,5 @@ static func words_for(find: OreFind, from: Vector3) -> String:
 	return words
 
 
-static func _diamond(at: Vector2, reach: float) -> PackedVector2Array:
+static func diamond(at: Vector2, reach: float) -> PackedVector2Array:
 	return [at + Vector2(0, -reach), at + Vector2(reach, 0), at + Vector2(0, reach), at + Vector2(-reach, 0)]

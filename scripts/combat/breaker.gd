@@ -9,6 +9,7 @@ const CORE := Color(1.0, 0.50, 0.12)
 ## How squarely it must face something before it can hit it.
 const FACING: float = 0.7
 const SLAM_WARN: float = 0.7
+const NOT_BUILDINGS: Array[Obstacles.Kind] = [Obstacles.Kind.NATURE, Obstacles.Kind.ORE, Obstacles.Kind.REMNANT]
 
 var outpost: Outpost
 ## What it is about to hit. Null when it is only walking.
@@ -54,7 +55,7 @@ func _on_mood() -> void:
 
 
 func hunt() -> void:
-	rouse()
+	super()
 	after_you = false
 
 
@@ -139,16 +140,8 @@ func _way_to_go() -> Vector2:
 	var to_goal := _flat_to(goal.position if goal != null else _player.position)
 	var way := to_goal.normalized()
 	# Steers around trees and rocks, but not buildings. Those it goes through.
-	var steered := _world.steer(position, Vector3(way.x, 0, way.y), minf(6.0, to_goal.length()), BODY_RADIUS, _in_its_way())
+	var steered := _world.steer(position, Vector3(way.x, 0, way.y), minf(6.0, to_goal.length()), BODY_RADIUS, NOT_BUILDINGS)
 	return Vector2(steered.x, steered.z).rotated(_dodge)
-
-
-func _in_its_way() -> Array[Vector3]:
-	var things := outpost.nature().duplicate()
-	for part: Node in get_tree().get_nodes_in_group(RemnantPart.GROUP):
-		var spot := (part as RemnantPart).global_position
-		things.append(Vector3(spot.x, spot.z, (part as RemnantPart).body_radius))
-	return things
 
 
 func _move(delta: float, share: float) -> void:

@@ -296,7 +296,7 @@ func _side_with_room(from: Vector2, wall: Blueprint) -> Vector2:
 		var way := Vector2.from_angle(i * TAU / 64.0)
 		var fits := range(-3, 4).all(func(n: int) -> bool: return game.outpost.problem_with_free(wall, from + way * 8.0 + way.orthogonal() * n * 2.0, way.orthogonal().angle()).is_empty())
 		var spot := game.world.on_ground(from.x + way.x * 60.0, from.y + way.y * 60.0)
-		if fits and way.dot(turret_way) < 0.3 and game.world.keep_inside(spot, 20.0).distance_to(spot) < 0.1:
+		if fits and way.dot(turret_way) < 0.3:
 			game.raid._set_side(spot)
 			return way
 	_check("found a side with room for the walls", false)
@@ -331,7 +331,7 @@ func _check_base_hunters() -> void:
 
 
 func _off(building: Building, far: float) -> Vector3:
-	return game.world.clear_spot(game.world.keep_inside(building.position + Vector3(0, 0, far), 20.0), 1.0)
+	return game.world.clear_spot(building.position + Vector3(0, 0, far), 1.0)
 
 
 ## How forgiving the rifle is, with aim that is a little off.

@@ -17,6 +17,7 @@ func setup(from: Vector3, velocity: Vector3, drop: float, layers: int, look: Mes
 	_drop = drop
 	_layers = layers
 	position = from
+	add_to_group(VerathPatch.LOOPS)
 	var model := MeshKit.instance(look)
 	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(model)

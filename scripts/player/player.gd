@@ -18,6 +18,8 @@ var in_control: bool = true
 var look_yaw: float = 0.0
 var look_pitch: float = 0.0
 var walked: float = 0.0
+## How far you have come each way since the last full lap of the planet.
+var trip: Vector2 = Vector2.ZERO
 var health: float
 ## Knocked out, waiting to wake up at the base.
 var down: bool = false
@@ -35,6 +37,7 @@ func setup(tuning: Tuning, settings: Settings) -> void:
 	_tuning = tuning
 	_settings = settings
 	health = tuning.player_health
+	add_to_group(VerathPatch.LOOPS)
 	collision_layer = VerathPatch.LAYER_PLAYER
 	collision_mask = VerathPatch.LAYER_GROUND | VerathPatch.LAYER_SOLID
 	floor_max_angle = deg_to_rad(50.0)
@@ -56,7 +59,9 @@ func setup(tuning: Tuning, settings: Settings) -> void:
 
 func eye_transform() -> Transform3D:
 	var facing := Basis(Vector3.UP, look_yaw) * Basis(Vector3.RIGHT, look_pitch)
-	return Transform3D(facing, get_global_transform_interpolated().origin + Vector3(0, _eye, 0))
+	# Right after a move by whole laps the engine still hands out the old place for a frame.
+	var here := Loop.near(get_global_transform_interpolated().origin, position)
+	return Transform3D(facing, here + Vector3(0, _eye, 0))
 
 
 func set_body_visible(show_body: bool) -> void:
@@ -88,6 +93,7 @@ func wake_at(spot: Vector3) -> void:
 	_safe_for = _tuning.wake_safe_time
 	_since_hurt = INF
 	velocity = Vector3.ZERO
+	trip = Vector2.ZERO
 	position = spot + Vector3(0, 0.1, 0)
 	_model.rotation.x = 0.0
 	_model.position.y = 0.0
@@ -122,7 +128,9 @@ func _physics_process(delta: float) -> void:
 	_model.rotation.y = look_yaw
 	var before := global_position
 	move_and_slide()
-	walked += Vector2(global_position.x - before.x, global_position.z - before.z).length()
+	var gone := Vector2(global_position.x - before.x, global_position.z - before.z)
+	walked += gone.length()
+	trip += gone
 
 
 func _mend(delta: float) -> void:

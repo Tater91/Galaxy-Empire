@@ -71,7 +71,7 @@ func _run() -> void:
 	await _wait(0.1)
 	_check("clicking the drone picks it", game.commander.chosen == game.drone and game.step == Game.Step.SEND)
 	var drone_at := game.drone.global_position
-	var goal := game.world.on_ground(-12, -9)
+	var goal := game.world.on_ground(-12.3, -9.2)
 	_right_click(game.view.camera.unproject_position(goal))
 	await _wait(0.5)
 	_check("right-click sends it to that spot", game.drone.has_order and game.drone.order_spot.distance_to(goal) < 1.5)

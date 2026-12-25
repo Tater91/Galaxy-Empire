@@ -29,9 +29,10 @@ func setup() -> void:
 			_line(lines, line, 17, HEADING)
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	offset_right = -28
-	offset_left = -28
-	offset_top = 150
+	# Beside the mini map.
+	offset_right = -270
+	offset_left = -270
+	offset_top = 92
 
 
 func _line(into: Control, words: String, size_of_words: int, color: Color) -> void:

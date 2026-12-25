@@ -5,7 +5,7 @@ extends Node3D
 ## Stage 3 is The Remnant: guns, defense and their outpost across the map. Its mood and your
 ## fighting drones are not in yet.
 
-enum Step { WALK, LIFT, PICK, SEND, DROP, SCAN, DIG, SMELTER, LOAD, DRILL, WALLS, GUNS, CALL, FIGHT, TURRET, NEIGHBOR, DONE }
+enum Step { WALK, LIFT, PICK, SEND, DROP, SCAN, DIG, SMELTER, LOAD, DRILL, WALLS, GUNS, CALL, FIGHT, TURRET, NEIGHBOR, GLOBE, FAR, DONE }
 
 ## How far the Remnant outpost stays from you and your buildings when it first goes up.
 const POST_KEEPS_OFF: float = 45.0
@@ -27,9 +27,13 @@ const TASKS: Dictionary[Step, String] = {
 	Step.FIGHT: "Shoot them down. Keep moving, use walls for cover, and watch behind you",
 	Step.TURRET: "Put up a turret with 5 (15 plates) to watch your base",
 	Step.NEIGHBOR: "A Remnant outpost stands under a red light. Bring its core down",
+	Step.GLOBE: "That was only one corner of the planet. Press M to see all of it",
+	Step.FAR: "The Remnant holds The Old Watch. Go there and bring down that core too",
 	Step.DONE: "Keep growing your outpost. G calls a practice raid",
 }
 const WALLS_WANTED: int = 6
+## Laps from the middle before everything is brought back.
+const COME_BACK_AFTER: float = 3.0
 const WALK_FAR_ENOUGH: float = 8.0
 
 @export var tuning: Tuning
@@ -50,12 +54,20 @@ var settings: Settings = Settings.new()
 @onready var fight: Fight = $Fight
 @onready var raid: Raid = $Raid
 @onready var post: RemnantPost = $RemnantPost
+@onready var far_post: RemnantPost = $FarPost
+@onready var posts: Array[RemnantPost] = [post, far_post]
 @onready var arms: Arms = $Arms
 @onready var fight_hud: FightHud = $Hud/FightHud
 @onready var scanner: Scanner = $Scanner
 @onready var scan_hud: ScanHud = $Hud/ScanHud
 @onready var test_list: TestList = $Hud/TestList
+@onready var mini_map: MiniMap = $Hud/MiniMap
+@onready var globe: GlobeMap = $Hud/GlobeMap
 @onready var hud: Hud = $Hud
+
+var facts: MapFacts
+## The zone you are in.
+var zone: int = Zones.HOME
 
 var _since_save: float = 0.0
 var _repair_sound_in: float = 0.0
@@ -63,7 +75,7 @@ var _repair_sound_in: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for part: Node in [world, player, view, commander, drone, outpost, builder, hand_drill, sounds, fight, raid, post, arms, scanner]:
+	for part: Node in [world, player, view, commander, drone, outpost, builder, hand_drill, sounds, fight, raid, post, far_post, arms, scanner]:
 		part.process_mode = Node.PROCESS_MODE_PAUSABLE
 	Controls.register()
 	settings.lift_time = tuning.lift_time
@@ -84,15 +96,22 @@ func _ready() -> void:
 	Sounds.set_volume(settings.volume)
 	fight.setup(tuning, world, player, outpost, sounds)
 	raid.setup(tuning, world, player, outpost, fight)
-	post.setup(tuning, world, player, outpost, fight)
+	for each: RemnantPost in posts:
+		each.setup(tuning, world, player, outpost, fight)
 	arms.setup(tuning, view, player, fight, hand_drill)
 	scanner.setup(tuning)
 	scanner.add_source(outpost.ore_finds)
 	_load_game()
-	_place_post()
+	_place_post(post, world.post_spots(false))
+	_place_post(far_post, world.post_spots(true))
+	world.gather(player.position)
+	facts = MapFacts.new(world, player, view, outpost, fight, posts)
+	mini_map.setup(facts, player, view, drone, scanner)
+	globe.setup(facts, player)
+	zone = Zones.at(Vector2(player.position.x, player.position.z))
 	scan_hud.setup(scanner, player, view)
 	test_list.setup()
-	fight_hud.setup(tuning, player, arms, fight, raid, post, view)
+	fight_hud.setup(tuning, player, arms, fight, raid, posts, view)
 	hud.setup(settings, outpost.blueprints)
 	hud.show_view(false)
 	_show_task()
@@ -104,13 +123,14 @@ func _ready() -> void:
 	hud.start_over_asked.connect(_start_over)
 	player.hurt.connect(func(_from: Vector3) -> void: sounds.play(&"hurt", -2.0))
 	player.went_down.connect(_let_go)
-	player.woke_up.connect(func() -> void: player.wake_at(outpost.wake_spot()))
+	player.woke_up.connect(func() -> void: player.wake_at(Loop.near(outpost.wake_spot(), world.center)))
 	fight.cleared.connect(_on_fight_cleared)
-	post.seen.connect(_on_post_seen)
-	post.about_to_rouse.connect(save_game)
-	post.roused.connect(_on_post_roused)
-	post.calmed.connect(_on_post_calmed)
-	post.fell.connect(_on_post_fell)
+	for each: RemnantPost in posts:
+		each.seen.connect(_on_post_seen.bind(each))
+		each.about_to_rouse.connect(save_game)
+		each.roused.connect(_on_post_roused)
+		each.calmed.connect(_on_post_calmed)
+		each.fell.connect(_on_post_fell)
 	raid.about_to_start.connect(save_game)
 	raid.wave_started.connect(_on_wave_started)
 	raid.wave_cleared.connect(_on_wave_cleared)
@@ -135,7 +155,9 @@ func _process(delta: float) -> void:
 	hud.show_tag(builder.run.words() if pricing else "", view.aim_point())
 	if get_tree().paused:
 		return
+	facts.update(delta)
 	_repair(delta)
+	_travel()
 	_since_save += delta
 	if _since_save >= tuning.autosave_every:
 		save_game()
@@ -148,6 +170,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.show_note(builder.release())
 	if event.is_action_released(&"turn_camera"):
 		view.stop_turning()
+	if globe.visible and _globe_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed(&"menu"):
 		_set_paused(not get_tree().paused)
 		get_viewport().set_input_as_handled()
@@ -157,6 +182,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"switch_view"):
 		view.toggle()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"globe"):
+		_show_globe(true)
 	elif event.is_action_pressed(&"test_list"):
 		test_list.visible = not test_list.visible
 	elif event.is_action_pressed(&"call_fight"):
@@ -178,6 +205,57 @@ func _unhandled_input(event: InputEvent) -> void:
 		arms.swap(1)
 	else:
 		_look_input(event)
+
+
+## The globe takes the mouse. Walking still works, so you can check it on the move.
+## True if the event was used up.
+func _globe_input(event: InputEvent) -> bool:
+	if event.is_action_pressed(&"globe") or event.is_action_pressed(&"menu"):
+		_show_globe(false)
+	elif event is InputEventMouseMotion:
+		if (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT:
+			globe.spin((event as InputEventMouseMotion).relative)
+	elif event.is_action_released(&"dig") or event.is_action_released(&"turn_camera"):
+		return false
+	return true
+
+
+func _show_globe(on: bool) -> void:
+	if on:
+		_let_go()
+		builder.stop_drag()
+		view.stop_turning()
+		globe.open()
+		_finish_step(Step.GLOBE)
+	else:
+		globe.visible = false
+	_update_mouse()
+
+
+## Says which zone you walk into and when you have gone all the way around. Brings everything
+## back toward the middle of the numbers now and then: far out, positions lose their precision.
+func _travel() -> void:
+	var here := Zones.at(Vector2(player.position.x, player.position.z))
+	if here != zone:
+		zone = here
+		if not fight.active and not player.down:
+			hud.show_note("%s\n%s" % [Zones.name_of(zone), MapFacts.HOLDER_WORDS[facts.holders[zone]]], 4.0)
+	if maxf(absf(player.trip.x), absf(player.trip.y)) >= Loop.size:
+		player.trip = Vector2.ZERO
+		sounds.play(&"found", -8.0)
+		hud.show_note("You walked all the way around Verath", 7.0)
+	var out := view.camera.global_position
+	var laps := Vector3(roundf(out.x / Loop.size), 0, roundf(out.z / Loop.size))
+	if maxf(absf(laps.x), absf(laps.z)) >= COME_BACK_AFTER and not fight.active and not raid.counting():
+		come_back(-laps * Loop.size)
+
+
+## Moves everything a whole number of laps at once, which looks like nothing at all.
+func come_back(by: Vector3) -> void:
+	player.position += by
+	player.reset_physics_interpolation()
+	view.shift(by)
+	world.gather(view.camera.global_position)
 
 
 func _look_input(event: InputEvent) -> void:
@@ -226,6 +304,7 @@ func _scan() -> void:
 
 
 func _on_scan_finished(count: int, nearest: OreFind) -> void:
+	facts.scanned(scanner.start, tuning.scan_range)
 	if count == 0:
 		hud.show_note("No ore within %d m. Move and scan again" % roundi(tuning.scan_range))
 		return
@@ -253,8 +332,8 @@ func _on_fight_cleared() -> void:
 	save_game()
 
 
-func _on_post_seen() -> void:
-	if not post.angry:
+func _on_post_seen(which: RemnantPost) -> void:
+	if not which.angry:
 		hud.show_note("A Remnant outpost. Its guards leave you alone\nuntil you come close or shoot", 6.0)
 
 
@@ -346,13 +425,15 @@ func save_game() -> void:
 		return
 	var result := SaveFile.write(save_path, {
 		"step": Step.keys()[step],
-		"player": [player.position.x, player.position.y, player.position.z],
+		"player": [Loop.home(player.position).x, player.position.y, Loop.home(player.position).z],
+		"trip": [player.trip.x, player.trip.y],
 		"look": [player.look_yaw, player.look_pitch],
-		"drone": [drone.position.x, drone.position.z],
-		"drone_order": [drone.order_spot.x, drone.order_spot.z] if drone.has_order else [],
+		"drone": [Loop.home(drone.position).x, Loop.home(drone.position).z],
+		"drone_order": [Loop.home(drone.order_spot).x, Loop.home(drone.order_spot).z] if drone.has_order else [],
 		"fights_won": fight.fights_won,
 		"raid": raid.to_save(),
 		"post": post.to_save(),
+		"far_post": far_post.to_save(),
 		"outpost": outpost.state.to_save(),
 		"found": scanner.found.keys(),
 	})
@@ -374,9 +455,12 @@ func _load_game() -> void:
 		step = Step.GUNS
 	var at := SaveFile.numbers(data, "player")
 	if at.size() == 3:
-		var ground := world.keep_inside(Vector3(at[0], 0, at[2]), 12.5)
+		var ground := world.on_ground(at[0], at[2])
 		player.position = Vector3(ground.x, maxf(at[1], ground.y) + 0.05, ground.z)
 		player.reset_physics_interpolation()
+	var trip := SaveFile.numbers(data, "trip")
+	if trip.size() == 2:
+		player.trip = Vector2(trip[0], trip[1])
 	var look := SaveFile.numbers(data, "look")
 	if look.size() == 2:
 		player.look_yaw = look[0]
@@ -389,11 +473,15 @@ func _load_game() -> void:
 	if saved is Dictionary:
 		outpost.load_save(saved as Dictionary)
 	# After your buildings, so its guards find room around them.
-	var post_data: Variant = data.get("post")
-	if post_data is Dictionary:
-		post.load_save(post_data as Dictionary)
+	for key: String in ["post", "far_post"]:
+		var post_data: Variant = data.get(key)
+		if post_data is Dictionary:
+			(post if key == "post" else far_post).load_save(post_data as Dictionary)
+	# Saves from before there was one, or before there were two, had finished every task.
 	if step == Step.DONE and not post.fallen:
 		step = Step.TURRET
+	elif step == Step.DONE and not far_post.fallen:
+		step = Step.GLOBE
 	var found: Variant = data.get("found")
 	if found is Array:
 		for id: Variant in found as Array:
@@ -407,19 +495,18 @@ func _load_game() -> void:
 		drone.order_move(world.on_ground(order[0], order[1]))
 
 
-## Finds the Remnant outpost a place the first time, well away from you and what you built.
-func _place_post() -> void:
-	if post.standing or post.fallen:
+## Finds a Remnant outpost its place the first time, well away from you and what you built.
+func _place_post(which: RemnantPost, spots: Array[Vector3]) -> void:
+	if which.standing or which.fallen:
 		return
-	var spots := world.open_spots(RemnantPost.REACH)
 	if spots.is_empty():
 		push_warning("No room for the Remnant outpost")
 		return
 	for spot: Vector3 in spots:
-		if spot.distance_to(player.position) > POST_KEEPS_OFF and outpost.nearest_building(spot) > POST_KEEPS_OFF:
-			post.stand(spot)
+		if Loop.flat(spot, player.position).length() > POST_KEEPS_OFF and outpost.nearest_building(spot) > POST_KEEPS_OFF:
+			which.stand(spot)
 			return
-	post.stand(spots[0])
+	which.stand(spots[0])
 
 
 func _start_over() -> void:
@@ -601,6 +688,8 @@ func _outpost_step_done() -> bool:
 			return outpost.state.count(Blueprint.TURRET) > 0 or post.fallen
 		Step.NEIGHBOR:
 			return post.fallen
+		Step.FAR:
+			return far_post.fallen
 	return false
 
 
@@ -659,6 +748,7 @@ func _set_paused(paused: bool) -> void:
 	if get_tree().paused and not paused:
 		settings.save_to_disk()
 	elif paused and not get_tree().paused:
+		globe.visible = false
 		_let_go()
 		builder.stop_drag()
 		view.stop_turning()
@@ -669,5 +759,5 @@ func _set_paused(paused: bool) -> void:
 
 
 func _update_mouse() -> void:
-	var free := get_tree().paused or view.overhead
+	var free := get_tree().paused or view.overhead or globe.visible
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if free else Input.MOUSE_MODE_CAPTURED

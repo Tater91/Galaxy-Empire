@@ -37,6 +37,7 @@ var _shut_lights: MeshInstance3D
 
 func setup(new_state: BuildingState) -> void:
 	state = new_state
+	add_to_group(VerathPatch.LOOPS)
 	collision_layer = VerathPatch.LAYER_SOLID
 	collision_mask = 0
 	rotation.y = -state.facing()
@@ -118,7 +119,7 @@ func show_pipe(to: Building) -> void:
 	if to == self:
 		return
 	_pipe_from = global_position + Vector3(0, 1.0, 0)
-	_pipe_to = to.global_position + Vector3(0, 1.0, 0)
+	_pipe_to = Loop.near(to.global_position, global_position) + Vector3(0, 1.0, 0)
 	var length := _pipe_from.distance_to(_pipe_to)
 	var tube := CylinderMesh.new()
 	tube.top_radius = 0.13
@@ -138,6 +139,16 @@ func show_pipe(to: Building) -> void:
 	_pulse.top_level = true
 	_pulse.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_pulse)
+
+
+## The pipe doesn't hang on the drill, so it has to be brought along.
+func looped(shift: Vector3) -> void:
+	if _pipe == null:
+		return
+	_pipe_from += shift
+	_pipe_to += shift
+	_pipe.global_position += shift
+	_pipe.reset_physics_interpolation()
 
 
 func _process(delta: float) -> void:
