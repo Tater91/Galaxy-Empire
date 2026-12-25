@@ -46,6 +46,7 @@ var settings: Settings = Settings.new()
 @onready var fight_hud: FightHud = $Hud/FightHud
 @onready var scanner: Scanner = $Scanner
 @onready var scan_hud: ScanHud = $Hud/ScanHud
+@onready var test_list: TestList = $Hud/TestList
 @onready var hud: Hud = $Hud
 
 var _since_save: float = 0.0
@@ -78,6 +79,7 @@ func _ready() -> void:
 	scanner.add_source(outpost.ore_finds)
 	_load_game()
 	scan_hud.setup(scanner, player, view)
+	test_list.setup()
 	fight_hud.setup(tuning, player, arms, fight, view)
 	hud.setup(settings, outpost.blueprints)
 	hud.show_view(false)
@@ -129,6 +131,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"switch_view"):
 		view.toggle()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"test_list"):
+		test_list.visible = not test_list.visible
 	elif event.is_action_pressed(&"call_fight"):
 		_call_fight()
 	elif event.is_action_pressed(&"scan"):

@@ -9,6 +9,7 @@ func _run() -> void:
 	root.size = Vector2i(1600, 900)
 	_clear_saves()
 	await _start()
+	await _check_test_list()
 	await _check_scanner()
 	await _check_free_place()
 	await _check_grid_and_free()
@@ -23,6 +24,18 @@ func _clear_saves() -> void:
 	for ending: String in ["", ".backup", ".old", ".damaged"]:
 		if FileAccess.file_exists(SAVE + ending):
 			DirAccess.remove_absolute(SAVE + ending)
+
+
+func _check_test_list() -> void:
+	_check("the test list starts closed", not game.test_list.visible)
+	await _tap(KEY_T)
+	await _wait(0.2)
+	var place := game.test_list.get_global_rect()
+	_check("T opens it, with this build's list in it", game.test_list.visible and game.test_list.get_child(0).get_child_count() > 3)
+	_check("it fits on the screen (%d to %d of 900)" % [place.position.y, place.end.y], place.end.y <= 830.0 and place.end.x <= 1600.0)
+	await _shot("7_test_list")
+	await _tap(KEY_T)
+	_check("T closes it", not game.test_list.visible)
 
 
 func _check_scanner() -> void:

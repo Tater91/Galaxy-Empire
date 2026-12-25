@@ -17,6 +17,7 @@
 [ext_resource type="Script" path="res://scripts/ui/fight_hud.gd" id="15"]
 [ext_resource type="Script" path="res://scripts/scan/scanner.gd" id="16"]
 [ext_resource type="Script" path="res://scripts/ui/scan_hud.gd" id="17"]
+[ext_resource type="Script" path="res://scripts/ui/test_list.gd" id="18"]
 
 [node name="Game" type="Node3D"]
 script = ExtResource("1")
@@ -65,6 +66,9 @@ script = ExtResource("8")
 layout_mode = 3
 anchors_preset = 0
 script = ExtResource("17")
+
+[node name="TestList" type="PanelContainer" parent="Hud"]
+script = ExtResource("18")
 
 [node name="FightHud" type="Control" parent="Hud"]
 layout_mode = 3

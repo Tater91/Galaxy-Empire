@@ -8,8 +8,8 @@ signal start_over_asked
 
 const INK := Color(0.92, 0.97, 0.94)
 const PANEL := Color(0.05, 0.08, 0.10, 0.72)
-const FIRST_PERSON_KEYS: String = "WASD walk   |   Shift run   |   Space jump   |   Hold left-click dig or shoot   |   Q change tool   |   C scan   |   E use   |   1-4 build   |   X take down   |   G fight   |   Tab lift the camera   |   Esc menu"
-const OVERHEAD_KEYS: String = "WASD slide   |   Wheel zoom   |   Hold the wheel and move to turn   |   C scan   |   F find yourself   |   Left-click pick   |   Right-click send   |   1-4 build   |   X take down   |   Tab drop back in"
+const FIRST_PERSON_KEYS: String = "WASD walk   |   Shift run   |   Space jump   |   Hold left-click dig or shoot   |   Q change tool   |   C scan   |   E use   |   1-4 build   |   X take down   |   G fight   |   Tab lift the camera   |   T test list"
+const OVERHEAD_KEYS: String = "WASD slide   |   Wheel zoom   |   Hold wheel to turn   |   C scan   |   F find yourself   |   Left-click pick   |   Right-click send   |   1-4 build   |   X take down   |   Tab drop back in   |   T test list"
 const BUILDING_KEYS: String = "Left-click put it down   |   R turn it   |   V %s   |   Right-click or the same number to stop   |   Tab switch view"
 const NOTE_TIME: float = 2.5
 
