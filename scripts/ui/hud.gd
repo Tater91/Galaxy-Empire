@@ -8,8 +8,8 @@ signal start_over_asked
 
 const INK := Color(0.92, 0.97, 0.94)
 const PANEL := Color(0.05, 0.08, 0.10, 0.72)
-const FIRST_PERSON_KEYS: String = "WASD walk   |   Shift run   |   Space jump   |   Hold left-click dig or shoot   |   Q change tool   |   C scan   |   E use   |   1-4 build   |   X take down   |   G fight   |   Tab lift the camera   |   T test list"
-const OVERHEAD_KEYS: String = "WASD slide   |   Wheel zoom   |   Hold wheel to turn   |   C scan   |   F find yourself   |   Left-click pick   |   Right-click send   |   1-4 build   |   X take down   |   Tab drop back in   |   T test list"
+const FIRST_PERSON_KEYS: String = "WASD walk   |   Shift run   |   Space jump   |   Hold click dig or shoot   |   Q swap tool   |   C scan   |   E use   |   1-5 build   |   X take down   |   H repair   |   G fight   |   Tab camera   |   T tests"
+const OVERHEAD_KEYS: String = "WASD slide   |   Wheel zoom   |   Hold wheel to turn   |   C scan   |   F find yourself   |   Left-click pick   |   Right-click send   |   1-5 build   |   X take down   |   Tab drop in   |   T tests"
 const BUILDING_KEYS: String = "Left-click put it down   |   R turn it   |   V %s   |   Right-click to stop   |   Tab switch view"
 const NOTE_TIME: float = 2.5
 
@@ -38,7 +38,7 @@ func setup(settings: Settings, blueprints: Array[Blueprint]) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_task = _words(24, Control.PRESET_CENTER_TOP, Vector2(0, 28))
 	_keys = _words(17, Control.PRESET_CENTER_BOTTOM, Vector2(0, -24))
-	_status = _words(19, Control.PRESET_TOP_LEFT, Vector2(28, 28))
+	_status = _words(19, Control.PRESET_TOP_LEFT, Vector2(28, 92))
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_prompt = _words(20, Control.PRESET_CENTER, Vector2(0, 70))
 	_note = _words(20, Control.PRESET_CENTER_TOP, Vector2(0, 92))
@@ -92,9 +92,12 @@ func show_prompt(text: String) -> void:
 
 
 ## A short message that goes away by itself. Empty clears the last one.
-func show_note(text: String) -> void:
+func show_note(text: String, seconds: float = NOTE_TIME) -> void:
+	# A short nudge must not wipe out a warning you are still reading.
+	if text.is_empty() and _note_left > NOTE_TIME:
+		return
 	_note.text = text
-	_note_left = NOTE_TIME
+	_note_left = seconds
 
 
 func _update_keys() -> void:

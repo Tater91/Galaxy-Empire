@@ -2,9 +2,9 @@ class_name Game
 extends Node3D
 ## Ties everything together: input, the on-screen tasks, pausing and saving.
 ## Stage 1 is the camera switch. Stage 2 is mining, the smelter, building and saving.
-## Stage 3 is the Remnant raid. Only its first part, the guns, is in so far.
+## Stage 3 is the Remnant raid. The guns and the defense are in. Fighting drones are not yet.
 
-enum Step { WALK, LIFT, PICK, SEND, DROP, SCAN, DIG, SMELTER, LOAD, DRILL, WALLS, GUNS, CALL, FIGHT, DONE }
+enum Step { WALK, LIFT, PICK, SEND, DROP, SCAN, DIG, SMELTER, LOAD, DRILL, WALLS, GUNS, CALL, FIGHT, TURRET, HOLD, DONE }
 
 const TASKS: Dictionary[Step, String] = {
 	Step.WALK: "Look around with the mouse and walk with W A S D",
@@ -21,8 +21,11 @@ const TASKS: Dictionary[Step, String] = {
 	Step.GUNS: "Time for the guns. On foot, press Q to swap the drill for your rifle",
 	Step.CALL: "Press G to call in Remnant Scouts. Q again takes out the launcher",
 	Step.FIGHT: "Shoot them down. Keep moving, use walls for cover, and watch behind you",
-	Step.DONE: "Keep growing it, or press G for another fight. Your outpost is saved when you quit.",
+	Step.TURRET: "Put up a turret with 5 (15 plates). The Remnant will notice",
+	Step.HOLD: "Hold off the raid. Don't lose your last smelter",
+	Step.DONE: "Keep growing your outpost, or press G for another raid",
 }
+const TRY_AGAIN: String = "Get a smelter up, then press G to try the raid again"
 const WALLS_WANTED: int = 6
 const WALK_FAR_ENOUGH: float = 8.0
 
@@ -42,6 +45,7 @@ var settings: Settings = Settings.new()
 @onready var hand_drill: HandDrill = $HandDrill
 @onready var sounds: Sounds = $Sounds
 @onready var fight: Fight = $Fight
+@onready var raid: Raid = $Raid
 @onready var arms: Arms = $Arms
 @onready var fight_hud: FightHud = $Hud/FightHud
 @onready var scanner: Scanner = $Scanner
@@ -50,11 +54,12 @@ var settings: Settings = Settings.new()
 @onready var hud: Hud = $Hud
 
 var _since_save: float = 0.0
+var _repair_sound_in: float = 0.0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for part: Node in [world, player, view, commander, drone, outpost, builder, hand_drill, sounds, fight, arms, scanner]:
+	for part: Node in [world, player, view, commander, drone, outpost, builder, hand_drill, sounds, fight, raid, arms, scanner]:
 		part.process_mode = Node.PROCESS_MODE_PAUSABLE
 	Controls.register()
 	settings.lift_time = tuning.lift_time
@@ -73,17 +78,18 @@ func _ready() -> void:
 	hand_drill.setup(tuning, outpost, view)
 	sounds.setup()
 	Sounds.set_volume(settings.volume)
-	fight.setup(tuning, world, player, sounds)
+	fight.setup(tuning, world, player, outpost, sounds)
+	raid.setup(tuning, world, player, outpost, fight)
 	arms.setup(tuning, view, player, fight, hand_drill)
 	scanner.setup(tuning)
 	scanner.add_source(outpost.ore_finds)
 	_load_game()
 	scan_hud.setup(scanner, player, view)
 	test_list.setup()
-	fight_hud.setup(tuning, player, arms, fight, view)
+	fight_hud.setup(tuning, player, arms, fight, raid, view)
 	hud.setup(settings, outpost.blueprints)
 	hud.show_view(false)
-	hud.show_task(TASKS[step])
+	_show_task()
 	view.view_changed.connect(_on_view_changed)
 	commander.picked.connect(func(_drone: Drone) -> void: _finish_step(Step.PICK))
 	commander.ordered.connect(func(_drone: Drone) -> void: _finish_step(Step.SEND))
@@ -93,7 +99,13 @@ func _ready() -> void:
 	player.hurt.connect(func(_from: Vector3) -> void: sounds.play(&"hurt", -2.0))
 	player.went_down.connect(_let_go)
 	player.woke_up.connect(func() -> void: player.wake_at(outpost.wake_spot()))
-	fight.won.connect(_on_fight_won)
+	fight.cleared.connect(_on_fight_cleared)
+	raid.noticed.connect(_on_noticed)
+	raid.about_to_start.connect(save_game)
+	raid.wave_started.connect(_on_wave_started)
+	raid.wave_cleared.connect(_on_wave_cleared)
+	raid.won.connect(_on_raid_won)
+	raid.lost.connect(_on_raid_lost)
 	scanner.finished.connect(_on_scan_finished)
 	_update_mouse()
 
@@ -103,15 +115,15 @@ func _process(delta: float) -> void:
 		_finish_step(Step.WALK)
 	while step < Step.DONE and _outpost_step_done():
 		_finish_step(step)
-	var doing := "on the move" if drone.has_order else "holding position"
-	var status := "Ore: %d\nPlates: %d\nDrone: %s\nIn hand: %s" % [outpost.state.ore, outpost.state.plates, doing, Arms.NAMES[arms.tool]]
+	var status := "Ore: %d\nPlates: %d\nIn hand: %s\nHelper drone: %s" % [outpost.state.ore, outpost.state.plates, Arms.NAMES[arms.tool], _drone_words()]
 	if fight.active:
-		status += "\nScouts left: %d" % fight.scouts.size()
+		status += "\nRaiders left: %d" % fight.raiders.size()
 	hud.show_status(status)
 	hud.show_choice(builder.chosen, outpost.state, builder.free)
 	hud.show_prompt(_prompt())
 	if get_tree().paused:
 		return
+	_repair(delta)
 	_since_save += delta
 	if _since_save >= tuning.autosave_every:
 		save_game()
@@ -171,12 +183,19 @@ func _let_go() -> void:
 	arms.firing = false
 
 
-## Saves first, so quitting halfway through puts you back to just before it.
+## Before you have a turret, G is a practice fight. With one, it calls a raid, or skips the
+## wait for the next wave. Saves first, so quitting halfway through puts you back to just before it.
 func _call_fight() -> void:
 	if fight.active:
 		return
+	if raid.counting():
+		raid.skip_wait()
+		return
+	if outpost.state.count(Blueprint.TURRET) > 0:
+		_call_raid()
+		return
 	save_game()
-	fight.start(tuning.scouts_called)
+	fight.start(tuning.scouts_called, 0, fight.far_spot())
 	sounds.play(&"alarm", -6.0)
 	hud.show_note("%d Remnant Scouts are coming. The yellow mark shows where from" % tuning.scouts_called)
 
@@ -201,10 +220,80 @@ func _on_scan_finished(count: int, nearest: OreFind) -> void:
 	hud.show_note("Ore in %s. The closest is %d m away" % [places, roundi(scanner.start.distance_to(nearest.spot))])
 
 
-func _on_fight_won() -> void:
+func _call_raid() -> void:
+	if outpost.state.count(Blueprint.SMELTER) == 0:
+		hud.show_note("Build a smelter first. It's what they come for")
+		return
+	raid.begin(tuning.raid_call_time)
+	_show_task()
+	sounds.play(&"horn", -3.0)
+	hud.show_note("You called a raid. The red beam marks where they land", 5.0)
+
+
+## Practice fights only. A raid has its own say about its waves.
+func _on_fight_cleared() -> void:
+	if raid.running() or raid.phase != Raid.Phase.QUIET:
+		return
 	sounds.play(&"clear", -6.0)
 	hud.show_note("All clear")
 	save_game()
+
+
+func _on_noticed() -> void:
+	_show_task()
+	sounds.play(&"horn", -3.0)
+	hud.show_note("The Remnant noticed your turret. The red beam marks where they will land", 7.0)
+
+
+func _on_wave_started(number: int) -> void:
+	sounds.play(&"alarm", -6.0)
+	if tuning.raid_breakers[number - 1] > 0:
+		hud.show_note("Wave %d, with a Breaker! Bullets bounce off it. Use the launcher,\nor get behind it and shoot the glowing core on its back" % number, 9.0)
+	else:
+		hud.show_note("Wave %d of %d is here" % [number, raid.waves()], 4.0)
+
+
+func _on_wave_cleared(number: int) -> void:
+	sounds.play(&"clear", -6.0)
+	hud.show_note("Wave %d is done. Hold H at a damaged building to repair it.\nThe next wave lands at the new red beam" % number, 7.0)
+
+
+func _on_raid_won() -> void:
+	sounds.play(&"clear", -3.0)
+	hud.show_note("You held. The Remnant pulls back", 7.0)
+	save_game()
+
+
+func _on_raid_lost(plates_taken: int) -> void:
+	sounds.play(&"horn", -3.0)
+	hud.show_note("Your last smelter fell. The Remnant took %d plates and left.\nEverything still standing is yours" % plates_taken, 9.0)
+	_show_task()
+	save_game()
+
+
+func _show_task() -> void:
+	var waiting := step == Step.HOLD and raid.phase == Raid.Phase.QUIET
+	hud.show_task(TRY_AGAIN if waiting else TASKS[step])
+
+
+## What the drone is up to, and how to give it something to do.
+func _drone_words() -> String:
+	if drone.has_order:
+		return "on its way"
+	if not view.overhead:
+		return "waiting (Tab, then send it)"
+	return "picked (right-click the ground)" if commander.chosen == drone else "waiting (left-click it)"
+
+
+## Hold the key while looking at something damaged. On foot only.
+func _repair(delta: float) -> void:
+	_repair_sound_in -= delta
+	if view.blend > 0.0 or player.down or not Input.is_action_pressed(&"repair"):
+		return
+	var building := hand_drill.looking_at(tuning.use_reach) as Building
+	if building != null and outpost.repair(building, tuning.repair_per_second * delta) and _repair_sound_in <= 0.0:
+		_repair_sound_in = 0.25
+		sounds.play(&"repair", -12.0)
 
 
 func _notification(what: int) -> void:
@@ -220,7 +309,7 @@ func _notification(what: int) -> void:
 ## the save from just before it is the one to come back to.
 func save_game() -> void:
 	_since_save = 0.0
-	if fight.active:
+	if fight.active or raid.running():
 		return
 	var result := SaveFile.write(save_path, {
 		"step": Step.keys()[step],
@@ -229,6 +318,7 @@ func save_game() -> void:
 		"drone": [drone.position.x, drone.position.z],
 		"drone_order": [drone.order_spot.x, drone.order_spot.z] if drone.has_order else [],
 		"fights_won": fight.fights_won,
+		"raid": raid.to_save(),
 		"outpost": outpost.state.to_save(),
 		"found": scanner.found.keys(),
 	})
@@ -258,6 +348,11 @@ func _load_game() -> void:
 	var saved: Variant = data.get("outpost")
 	if saved is Dictionary:
 		outpost.load_save(saved as Dictionary)
+	var raid_data: Variant = data.get("raid")
+	if raid_data is Dictionary:
+		raid.load_save(raid_data as Dictionary)
+	if step == Step.DONE and raid.raids_won == 0:
+		step = Step.TURRET
 	var found: Variant = data.get("found")
 	if found is Array:
 		for id: Variant in found as Array:
@@ -297,8 +392,7 @@ func _building_input(event: InputEvent) -> bool:
 	if event.is_action_pressed(&"remove_piece"):
 		var building := builder.building_aimed_at()
 		if building != null:
-			outpost.remove(building)
-			hud.show_note("Taken down. You got everything back")
+			_take_down(building)
 		return true
 	if builder.chosen == null:
 		return false
@@ -320,6 +414,16 @@ func _building_input(event: InputEvent) -> bool:
 		builder.put_away()
 		return true
 	return false
+
+
+func _take_down(building: Building) -> void:
+	var state := outpost.state
+	if raid.running() and building.state.kind == Blueprint.SMELTER and state.count(Blueprint.SMELTER) == 1:
+		hud.show_note("Not your last smelter, not in the middle of a raid")
+		return
+	var damaged := state.soundness(building.state) < 1.0
+	outpost.remove(building)
+	hud.show_note("Taken down. You got back less because it was damaged" if damaged else "Taken down. You got everything back")
 
 
 func _use() -> void:
@@ -344,7 +448,14 @@ func _prompt() -> String:
 		return "Hold left-click to dig   (%d left)" % left if left > 0 else "Dug out. A drill can still reach the ore below"
 	if not thing is Building:
 		return ""
-	var state := (thing as Building).state
+	var words := _building_words((thing as Building).state)
+	var sound := outpost.state.soundness((thing as Building).state)
+	if sound < 1.0:
+		words = ("%s\nHold H to repair   (%d%%)" % [words, ceili(sound * 100.0)]).strip_edges()
+	return words
+
+
+func _building_words(state: BuildingState) -> String:
 	if state.kind == Blueprint.DRILL:
 		return "Feeding the smelter" if state.feeds != null else "E: take %d ore   (no smelter close enough to feed)" % state.ore
 	if state.kind == Blueprint.SMELTER:
@@ -380,6 +491,10 @@ func _outpost_step_done() -> bool:
 			return fight.active or fight.fights_won > 0
 		Step.FIGHT:
 			return fight.fights_won > 0
+		Step.TURRET:
+			return outpost.state.count(Blueprint.TURRET) > 0 or raid.raids_won > 0
+		Step.HOLD:
+			return raid.raids_won > 0
 	return false
 
 
@@ -425,7 +540,7 @@ func _finish_step(done: Step) -> void:
 	if done != step:
 		return
 	step = (step + 1) as Step
-	hud.show_task(TASKS[step])
+	_show_task()
 
 
 func _set_paused(paused: bool) -> void:
@@ -436,7 +551,7 @@ func _set_paused(paused: bool) -> void:
 		view.stop_turning()
 		save_game()
 	get_tree().paused = paused
-	hud.show_menu(paused, fight.active)
+	hud.show_menu(paused, fight.active or raid.running())
 	_update_mouse()
 
 

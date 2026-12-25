@@ -27,8 +27,6 @@ var _player: Player
 var _fight: Fight
 var _drill: HandDrill
 var _models: Dictionary[Tool, Node3D] = {}
-var _tracer: MeshInstance3D
-var _tracer_left: float = 0.0
 var _next_shot: float = 0.0
 ## A click too quick for the physics step to see still counts as one pull.
 var _pulled: bool = false
@@ -45,17 +43,6 @@ func setup(tuning: Tuning, view: ViewSwitch, player: Player, fight: Fight, drill
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_models[Tool.RIFLE] = _hold(_rifle_model())
 	_models[Tool.LAUNCHER] = _hold(_launcher_model())
-	var line := BoxMesh.new()
-	line.size = Vector3(0.025, 0.025, 1.0)
-	_tracer = MeshInstance3D.new()
-	_tracer.mesh = line
-	var look := StandardMaterial3D.new()
-	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	look.albedo_color = Color(0.55, 1.0, 0.85)
-	_tracer.material_override = look
-	_tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_tracer.visible = false
-	add_child(_tracer)
 
 
 func swap(steps: int) -> void:
@@ -80,8 +67,6 @@ func _process(delta: float) -> void:
 		model.visible = each == tool and _view.blend < 0.05 and not _player.down
 		model.position = REST_AT + Vector3(0, -0.03, 0.09) * _kick
 		model.rotation.x = 0.09 * _kick
-	_tracer_left -= delta
-	_tracer.visible = _tracer_left > 0.0
 
 
 func _physics_process(delta: float) -> void:
@@ -109,7 +94,7 @@ func _fire_rifle() -> void:
 	_kick = minf(_kick + 0.45, 1.0)
 	var eye := _player.eye_transform()
 	var end := _fight.fire_rifle(eye.origin, -eye.basis.z)
-	_draw_tracer(eye * (REST_AT + Vector3(0, 0.03, -0.5)), end)
+	_fight.tracer(eye * (REST_AT + Vector3(0, 0.03, -0.5)), end, Fight.RIFLE_COLOR)
 	_fight.sounds.play(&"rifle", -7.0)
 	heat += _tuning.rifle_heat_per_shot
 	if heat >= 1.0:
@@ -124,16 +109,6 @@ func _fire_launcher() -> void:
 	var eye := _player.eye_transform()
 	_fight.fire_shell(eye.origin, -eye.basis.z)
 	_fight.sounds.play(&"launcher", -1.0)
-
-
-func _draw_tracer(from: Vector3, to: Vector3) -> void:
-	var length := from.distance_to(to)
-	if length < 0.5:
-		return
-	var way := (to - from) / length
-	var up := Vector3.UP if absf(way.y) < 0.99 else Vector3.RIGHT
-	_tracer.global_transform = Transform3D(Basis.looking_at(way, up).scaled_local(Vector3(1, 1, length)), (from + to) * 0.5)
-	_tracer_left = 0.045
 
 
 func _hold(mesh: ArrayMesh) -> Node3D:

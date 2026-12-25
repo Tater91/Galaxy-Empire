@@ -75,16 +75,28 @@ func _add(blueprint: Blueprint, building: BuildingState) -> BuildingState:
 	ore -= blueprint.ore
 	plates -= blueprint.plates
 	building.kind = blueprint.kind
+	building.health = blueprint.health
 	buildings.append(building)
 	link_drills()
 	return building
 
 
-## Takes a building down. Its full price and whatever was inside come back to you.
+## 1 is as good as new, 0 is gone.
+func soundness(building: BuildingState) -> float:
+	return clampf(building.health / blueprint_of(building).health, 0.0, 1.0)
+
+
+## Takes a building down. Its price and whatever was inside come back to you. A damaged one
+## gives back only its share, or taking down and rebuilding would be a free repair.
 func remove(building: BuildingState) -> void:
 	var blueprint := blueprint_of(building)
-	ore += blueprint.ore + building.ore
-	plates += blueprint.plates + building.plates
+	ore += floori(blueprint.ore * soundness(building)) + building.ore
+	plates += floori(blueprint.plates * soundness(building)) + building.plates
+	lose(building)
+
+
+## Gone, with everything in it.
+func lose(building: BuildingState) -> void:
 	buildings.erase(building)
 	link_drills()
 
@@ -244,4 +256,6 @@ func _load_building(entry: Dictionary) -> void:
 	building.ore = maxi(0, SaveFile.whole(entry, "ore"))
 	building.plates = maxi(0, SaveFile.whole(entry, "plates"))
 	building.progress = clampf(SaveFile.number(entry, "progress"), 0.0, 1.0)
+	var toughness := _blueprints[kind].health
+	building.health = clampf(SaveFile.number(entry, "health", toughness), 1.0, toughness)
 	buildings.append(building)

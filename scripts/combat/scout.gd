@@ -1,24 +1,17 @@
 class_name Scout
-extends CharacterBody3D
+extends Raider
 ## A Remnant Scout: a fast, weak hunting machine. It strafes, works its way behind you,
 ## glows for a moment, then fires a short burst.
-
-signal wrecked(scout: Scout)
 
 const BODY_RADIUS: float = 0.7
 const EYE := Color(1.0, 0.16, 0.12)
 
 enum Mode { REST, WARN, FIRE }
 
-var health: float
 var mode: Mode = Mode.REST
 ## True while it has a clear line to your body.
 var sees_you: bool = false
 
-var _tuning: Tuning
-var _world: VerathPatch
-var _player: Player
-var _fight: Fight
 ## Where on the circle around you it wants to be, measured from the way you face.
 var _place: float
 var _phase: float
@@ -29,55 +22,28 @@ var _look_in: float = 0.0
 var _age: float = 0.0
 var _model: MeshInstance3D
 var _eye: MeshInstance3D
-var _ring: MeshInstance3D
 
 
 func setup(tuning: Tuning, world: VerathPatch, player: Player, fight: Fight, number: int, spot: Vector3) -> void:
-	_tuning = tuning
-	_world = world
-	_player = player
-	_fight = fight
-	health = tuning.scout_health
+	_prepare(tuning, world, player, fight, tuning.scout_health, BODY_RADIUS)
 	# Even ones circle behind you, odd ones strafe in front.
 	var side := 1.0 if number % 4 < 2 else -1.0
 	_place = (PI - 0.6 if number % 2 == 0 else 0.55) * side
 	_phase = number * 1.9
 	_timer = randf_range(0.6, tuning.scout_rest_max)
-	collision_layer = VerathPatch.LAYER_RAIDER
-	collision_mask = VerathPatch.LAYER_SOLID
-	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
-	var ball := SphereShape3D.new()
-	ball.radius = BODY_RADIUS
-	var shape := CollisionShape3D.new()
-	shape.shape = ball
-	add_child(shape)
 	_model = MeshKit.instance(_build_model())
 	add_child(_model)
 	_eye = MeshKit.instance(MeshKit.new().ball(Vector3(0, 0, -0.52), Vector3.ONE * 0.34, EYE, 1.0, 10).finish())
 	_model.add_child(_eye)
-	_ring = Marker.ring(1.25, 1.5, Color(1.0, 0.2, 0.15, 0.9))
-	_ring.visible = false
-	add_child(_ring)
 	position = spot + Vector3(0, tuning.scout_hover, 0)
 	reset_physics_interpolation()
 
 
-func show_from_above(on: bool) -> void:
-	_ring.visible = on
-
-
-func take_hit(amount: float, push: Vector3 = Vector3.ZERO) -> void:
-	if health <= 0.0:
-		return
-	health -= amount
+func _pushed(push: Vector3) -> void:
 	velocity += push
-	if health <= 0.0:
-		collision_layer = 0
-		wrecked.emit(self)
-		queue_free()
 
 
-func _physics_process(delta: float) -> void:
+func _act(delta: float) -> void:
 	_age += delta
 	_look_around(delta)
 	_move(delta)
@@ -91,7 +57,7 @@ func _look_around(delta: float) -> void:
 		_look_in = 0.15
 		var line := PhysicsRayQueryParameters3D.create(position, _player.chest(), VerathPatch.LAYER_GROUND | VerathPatch.LAYER_SOLID)
 		sees_you = get_world_3d().direct_space_state.intersect_ray(line).is_empty()
-	var near := _flat_to_you().length() < _tuning.scout_sight
+	var near := _flat_to(_player.position).length() < _tuning.scout_sight
 	# Climb for a better look, and stay up a moment after finding one.
 	if near and not sees_you:
 		_blind_for = minf(_blind_for + delta, _tuning.scout_climb_after + 2.0)
@@ -100,22 +66,24 @@ func _look_around(delta: float) -> void:
 
 
 func _move(delta: float) -> void:
-	var to_you := _flat_to_you()
+	var to_you := _flat_to(_player.position)
 	var distance := maxf(to_you.length(), 0.01)
 	var inward := to_you / distance
 	var wish := inward
+	var top_speed := _tuning.scout_speed
 	if distance < _tuning.scout_circle * 1.7:
+		top_speed = _tuning.scout_circle_speed
 		var facing := Vector2(-sin(_player.look_yaw), -cos(_player.look_yaw))
 		var gap := wrapf(facing.angle() + _place - (-inward).angle(), -PI, PI)
 		var around := clampf(gap * 2.0, -1.0, 1.0)
 		if absf(gap) < 0.5:
 			around = sin(_age * 1.6 + _phase)
 		wish = (-inward).rotated(PI * 0.5) * around + inward * clampf((distance - _tuning.scout_circle) / 3.0, -1.0, 1.0)
-	for other: Scout in _fight.scouts:
+	for other: Raider in _fight.raiders:
 		var apart := Vector2(position.x - other.position.x, position.z - other.position.z)
 		if other != self and apart.length() < 3.0:
 			wish += apart.normalized() * 0.7
-	var speed := minf(wish.length(), 1.0) * _tuning.scout_speed
+	var speed := minf(wish.length(), 1.0) * top_speed
 	if speed > 0.1:
 		var way := Vector3(wish.x, 0, wish.y).normalized()
 		var steered := _world.steer(position, way, 6.0, BODY_RADIUS)
@@ -139,7 +107,7 @@ func _shoot(delta: float) -> void:
 		return
 	match mode:
 		Mode.REST:
-			if sees_you and _flat_to_you().length() < _tuning.scout_sight and _fight.may_fire():
+			if sees_you and _flat_to(_player.position).length() < _tuning.scout_sight and _fight.may_fire():
 				mode = Mode.WARN
 				_timer = _tuning.scout_warn_time
 				_fight.sounds.play_at(&"warn", position, -6.0)
@@ -163,11 +131,6 @@ func _pose(delta: float) -> void:
 	_model.position.y = sin(_age * 3.0 + _phase) * 0.07
 	var glow := 1.0 if mode == Mode.REST else 1.9 + 0.3 * sin(_age * 50.0)
 	_eye.scale = Vector3(glow, glow, 1.0)
-	_ring.global_position = _world.on_ground(position.x, position.z) + Vector3(0, 0.25, 0)
-
-
-func _flat_to_you() -> Vector2:
-	return Vector2(_player.position.x - position.x, _player.position.z - position.z)
 
 
 func _build_model() -> ArrayMesh:

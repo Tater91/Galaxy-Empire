@@ -11,18 +11,24 @@ const GATE_LIGHT := Color(0.35, 0.95, 0.80)
 const DOOR_DROP: float = 1.42
 
 var state: BuildingState
+## The part that shoots, on a turret.
+var gun: TurretGun
 
 var _model: MeshInstance3D
 var _working_parts: Node3D
 var _spinner: Node3D
 var _label: Label3D
+var _from_above: bool = false
+var _soundness: float = 1.0
+var _damage_smoke: CPUParticles3D
 var _pipe: MeshInstance3D
 var _pulse: MeshInstance3D
 var _pipe_from: Vector3
 var _pipe_to: Vector3
 var _age: float = 0.0
 ## The moving part of a gate, and how far down it is: 0 shut, 1 open.
-var _door: AnimatableBody3D
+var _door: MeshInstance3D
+var _door_shape: CollisionShape3D
 var _opened: float = 0.0
 
 
@@ -51,22 +57,46 @@ func setup(new_state: BuildingState) -> void:
 		Blueprint.LAMP:
 			_solid(Vector3(0.35, 3.2, 0.35), Vector3(0, 1.6, 0))
 			_add_light(Vector3(0, 3.0, 0), Color(0.75, 1.0, 0.88), 2.2, 13.0, self)
-	if state.kind == Blueprint.SMELTER or state.kind == Blueprint.DRILL:
-		_label = Label3D.new()
-		_label.position.y = 4.4
-		_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_label.no_depth_test = true
-		_label.fixed_size = true
-		_label.pixel_size = 0.0011
-		_label.font_size = 30
-		_label.outline_size = 10
-		_label.visible = false
-		add_child(_label)
+		Blueprint.TURRET:
+			_solid(Vector3(1.0, 2.3 + FOOTING, 1.0), Vector3(0, (2.3 - FOOTING) * 0.5, 0))
+			_model.mesh = _turret_base().finish()
+			gun = TurretGun.new()
+			add_child(gun)
+	if _holds_things() or state.kind == Blueprint.TURRET:
+		_add_label()
 
 
 func show_label(on: bool) -> void:
-	if _label != null:
-		_label.visible = on
+	_from_above = on
+
+
+## Starts it smoking once it is badly hurt. 1 is as good as new.
+func show_soundness(share: float) -> void:
+	_soundness = share
+	if share < 1.0 and _label == null:
+		_add_label()
+	if share < 0.6 and _damage_smoke == null:
+		_damage_smoke = _smoke(Vector3(0, 1.4, 0), Color(0.12, 0.11, 0.13, 0.6))
+		add_child(_damage_smoke)
+	if _damage_smoke != null:
+		_damage_smoke.emitting = share < 0.6
+
+
+func _holds_things() -> bool:
+	return state.kind == Blueprint.SMELTER or state.kind == Blueprint.DRILL
+
+
+func _add_label() -> void:
+	_label = Label3D.new()
+	_label.position.y = 4.4 if _holds_things() else 2.6
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.no_depth_test = true
+	_label.fixed_size = true
+	_label.pixel_size = 0.0011
+	_label.font_size = 30
+	_label.outline_size = 10
+	_label.visible = false
+	add_child(_label)
 
 
 ## Draws the pipe from a drill to the smelter it feeds. Pass itself for no pipe.
@@ -111,8 +141,21 @@ func _process(delta: float) -> void:
 	if _pulse != null:
 		_pulse.visible = state.working
 		_pulse.global_position = _pipe_from.lerp(_pipe_to, fposmod(_age * 0.6, 1.0))
-	if _label != null and _label.visible:
-		_label.text = "%d ore" % state.ore if state.kind == Blueprint.DRILL else "%d ore   %d plates" % [state.ore, state.plates]
+	if _label != null:
+		_update_label()
+
+
+func _update_label() -> void:
+	var words: Array[String] = []
+	if state.kind == Blueprint.DRILL:
+		words.append("%d ore" % state.ore)
+	elif state.kind == Blueprint.SMELTER:
+		words.append("%d ore   %d plates" % [state.ore, state.plates])
+	if _soundness < 1.0:
+		words.append("%d%%" % ceili(_soundness * 100.0))
+	_label.visible = _from_above and not words.is_empty()
+	_label.text = "\n".join(words)
+	_label.modulate = Color(1.0, 0.45, 0.35).lerp(Color.WHITE, _soundness)
 
 
 static func model_of(kind: StringName) -> ArrayMesh:
@@ -151,32 +194,36 @@ static func model_of(kind: StringName) -> ArrayMesh:
 			kit.post(Vector3(0, 1.5, 0), 0.12, 0.08, 2.8, HULL)
 			kit.ball(Vector3(0, 3.0, 0), Vector3(0.6, 0.6, 0.6), Color(0.70, 1.0, 0.85), 1.0, 10)
 			kit.post(Vector3(0, 3.35, 0), 0.40, 0.12, 0.16, DARK)
+		Blueprint.TURRET:
+			kit = _turret_base()
+			TurretGun.add_top(kit, Vector3(0, TurretGun.HEIGHT, 0))
 	return kit.finish()
 
 
-func _solid(size: Vector3, at: Vector3) -> void:
+## Everything on a turret that doesn't turn.
+static func _turret_base() -> MeshKit:
+	var kit := MeshKit.new()
+	kit.box(Vector3(0, (0.25 - FOOTING) * 0.5, 0), Vector3(1.4, 0.25 + FOOTING, 1.4), DARK)
+	kit.post(Vector3(0, 0.95, 0), 0.5, 0.26, 1.5, HULL)
+	kit.post(Vector3(0, 1.72, 0), 0.34, 0.34, 0.14, TRIM)
+	return kit
+
+
+func _solid(size: Vector3, at: Vector3) -> CollisionShape3D:
 	var box := BoxShape3D.new()
 	box.size = size
 	var shape := CollisionShape3D.new()
 	shape.shape = box
 	shape.position = at
 	add_child(shape)
+	return shape
 
 
 ## A gate's sliding panel. It drops into the ground to let you through.
 func _add_door() -> void:
-	_door = AnimatableBody3D.new()
-	_door.sync_to_physics = false
-	_door.collision_layer = VerathPatch.LAYER_SOLID
-	_door.collision_mask = 0
-	_door.add_child(MeshKit.instance(door_model()))
-	var box := BoxShape3D.new()
-	box.size = Vector3(1.4, 1.4, 0.3)
-	var shape := CollisionShape3D.new()
-	shape.shape = box
-	shape.position.y = 0.7
-	_door.add_child(shape)
+	_door = MeshKit.instance(door_model())
 	add_child(_door)
+	_door_shape = _solid(Vector3(1.4, 1.4, 0.3), Vector3(0, 0.7, 0))
 
 
 static func door_model() -> ArrayMesh:
@@ -193,6 +240,7 @@ func move_door(open: bool, amount: float) -> void:
 		return
 	_opened = move_toward(_opened, 1.0 if open else 0.0, amount)
 	_door.position.y = -DOOR_DROP * _opened
+	_door_shape.position.y = 0.7 + _door.position.y
 
 
 func _add_fire() -> void:
@@ -203,8 +251,12 @@ func _add_fire() -> void:
 	fire.post(Vector3(-0.6, 3.97, -0.5), 0.22, 0.22, 0.05, HOT, 1.0)
 	_working_parts.add_child(MeshKit.instance(fire.finish()))
 	_add_light(Vector3(0, 1.1, 2.4), HOT, 2.0, 8.0, _working_parts)
+	_working_parts.add_child(_smoke(Vector3(-0.6, 4.0, -0.5), Color(0.55, 0.50, 0.60, 0.35)))
+
+
+static func _smoke(at: Vector3, color: Color) -> CPUParticles3D:
 	var smoke := CPUParticles3D.new()
-	smoke.position = Vector3(-0.6, 4.0, -0.5)
+	smoke.position = at
 	smoke.amount = 14
 	smoke.lifetime = 2.6
 	smoke.direction = Vector3.UP
@@ -220,11 +272,11 @@ func _add_fire() -> void:
 	puff.radial_segments = 7
 	puff.rings = 4
 	var look := StandardMaterial3D.new()
-	look.albedo_color = Color(0.55, 0.50, 0.60, 0.35)
+	look.albedo_color = color
 	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	puff.material = look
 	smoke.mesh = puff
-	_working_parts.add_child(smoke)
+	return smoke
 
 
 func _add_bit() -> void:

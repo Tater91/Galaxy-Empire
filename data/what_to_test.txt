@@ -2,26 +2,22 @@
 # Update it with every build. Lines starting with # are not shown.
 # A line without a dash is a heading. Keep it short enough to fit on one screen.
 
-Finding ore
-- C scans. Orange marks show ore, even through trees
-- Tab, pick the drone, then C: the scan starts from the drone
-- Found ore stays marked from above
+Walls and camera
+- 3 again and again: straight, corner, T, cross, gate
+- Put a wall inside a square. It should stay straight
+- V, then aim at the end or side of a wall. R turns it there
+- Walk through a gate
+- Tab, hold the wheel, move up and down to swoop
 
-Building
-- 4, then V: a lamp goes right up against the smelter
-- R turns a piece a little at a time after V
-- V again goes back to the grid
-- 3 beside the end of a wall: see the corner before you click
-
-Camera from above
-- Hold the mouse wheel in and move the mouse to turn
-- Let go: the pointer comes back where it was
-
-Guns
-- Q or the wheel swaps drill, rifle and launcher
-- G calls 4 Scouts. Fight them from behind walls
+Raid (they land at the red beam, G skips the wait)
+- 5 builds a turret (15 plates), starts 3 minutes
+- Rifle and launcher: closer to even now?
+- On foot, hold H at a smoking building to repair it
+- Wave 2 Breaker: launcher, or shoot its glowing back
+- Win once, then let it take your last smelter
+- Quit mid-raid. You come back to just before it
 
 Tell Claude
-- Does the camera turn at a good speed?
-- Is 60 m right for the scanner?
-- Was anything slow, stuck or confusing?
+- Is 3 over and over a good way to pick a wall?
+- Is swooping the right way around, and the right speed?
+- Which wave was too easy or too hard?

@@ -22,6 +22,8 @@ const KEYS: Dictionary[StringName, Array] = {
 	&"build_4": [KEY_4],
 	&"next_tool": [KEY_Q],
 	&"call_fight": [KEY_G],
+	&"build_5": [KEY_5],
+	&"repair": [KEY_H],
 	&"test_list": [KEY_T],
 	&"menu": [KEY_ESCAPE],
 }
