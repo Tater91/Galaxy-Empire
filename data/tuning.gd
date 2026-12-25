@@ -16,6 +16,11 @@ extends Resource
 @export var lift_time: float = 0.9
 @export var overhead_fov: float = 50.0
 @export var overhead_tilt_degrees: float = 58.0
+## How far you can swoop: low toward the horizon, and up to looking almost straight down.
+@export var tilt_lowest_degrees: float = 14.0
+@export var tilt_highest_degrees: float = 86.0
+## Closest the overhead camera gets to the ground.
+@export var camera_clearance: float = 2.0
 @export var zoom_start: float = 38.0
 @export var zoom_min: float = 16.0
 @export var zoom_max: float = 80.0
@@ -81,6 +86,12 @@ extends Resource
 @export var smelter_ore: int = 20
 @export var drill_plates: int = 12
 @export var wall_plates: int = 2
+@export var gate_plates: int = 4
+## A gate opens when you are this close to it.
+@export var gate_opens_within: float = 2.8
+@export var gate_speed: float = 4.0
+## How close you have to aim to the end of a wall for the next piece to join it.
+@export var wall_end_reach: float = 0.9
 @export var lamp_plates: int = 3
 
 @export_group("You in a fight")
@@ -171,9 +182,23 @@ extends Resource
 ## Health put back each second while you hold the repair key.
 @export var repair_per_second: float = 60.0
 
+@export_group("Remnant outpost")
+@export var post_scouts: int = 5
+@export var post_breakers: int = 1
+@export var post_core_health: float = 520.0
+@export var post_shed_health: float = 240.0
+@export var post_generator_health: float = 160.0
+## Share of a rifle shot that counts against its buildings. The launcher does full damage.
+@export var rifle_against_buildings: float = 0.35
+## How near you get before you are told what the place is.
+@export var post_seen_within: float = 48.0
+## How near you get before the guards turn on you.
+@export var post_guarded_within: float = 22.0
+## Get farther away than this and they give up and go home.
+@export var post_chase_within: float = 60.0
+@export var post_calms_after: float = 5.0
+
 @export_group("Raid")
-## Seconds of warning after your first turret goes up.
-@export var raid_warning: float = 180.0
 ## Seconds of warning when you call a raid yourself.
 @export var raid_call_time: float = 20.0
 @export var raid_break: float = 45.0
@@ -181,6 +206,10 @@ extends Resource
 ## Raiders in each wave.
 @export var raid_scouts: Array[int] = [6, 8]
 @export var raid_breakers: Array[int] = [0, 1]
+## Share of the Scouts that shoot your turrets and drills instead of you, after the first group. 0 turns it off.
+@export var raid_base_share: float = 0.35
+## How many Scouts may shoot at the base at once. They don't count against the ones shooting at you.
+@export var base_scouts_firing_at_once: int = 2
 
 @export_group("Saving")
 @export var autosave_every: float = 60.0

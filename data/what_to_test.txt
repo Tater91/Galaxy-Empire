@@ -2,26 +2,22 @@
 # Update it with every build. Lines starting with # are not shown.
 # A line without a dash is a heading. Keep it short enough to fit on one screen.
 
-Get ready
-- 5 builds a turret (15 plates) and starts a 3 minute countdown
-- They land at the red beam. G skips the wait
+The Remnant outpost
+- Find the red light above the trees
+- Watch from a distance. The guards should ignore you
+- Walk in close. They all turn on you
+- Run far away. They should give up and go home
+- Shoot a shed, then the tall core. Which gun works better?
+- Bring the core down. The machines left come for you
 
-Wave 1: 6 Scouts
-- Are the rifle and launcher closer to even now?
-- Does the turret help without doing it all for you?
-- On foot, hold H at a smoking building to repair it
-
-Wave 2: 8 Scouts and a Breaker
-- Rifle shots bounce off the Breaker's front
-- Use the launcher, or shoot the glowing core on its back
-- Let it reach a wall. It should smash through
-
-Win or lose
-- Win once. Then press G and let it take your last smelter
-- Build a new smelter and press G to try again
-- Quit mid-raid. You should come back to just before it
+Around it
+- Put a turret near them. It holds fire until they're angry
+- Turrets don't start a raid now. G still calls a practice one
+- In a G raid, yellow-eyed Scouts shoot turrets and drills
+- Lose your last smelter: RAID LOST fills the screen
 
 Tell Claude
-- Which wave was too easy or too hard?
-- Did you repair and move, or just stand and shoot?
+- Was the outpost too easy or too hard?
+- Did they notice you too soon or too late?
+- Keep the yellow-eyed Scouts?
 - Anything slow, stuck or confusing?

@@ -157,7 +157,7 @@ func _check_overhead() -> void:
 		await _point(game.view.camera.unproject_position(target))
 		_click(game.view.camera.unproject_position(target), MOUSE_BUTTON_LEFT)
 		await _wait(0.05)
-	_check("6 walls built from above with the mouse", state.count(Blueprint.WALL) == 6 and state.plates == 48)
+	_check("6 walls built from above with the mouse", state.count_walls() == 6 and state.plates == 48)
 	_check("every outpost task is done", game.step == Game.Step.GUNS)
 	await _tap(KEY_4)
 	await _point(game.view.camera.unproject_position(game.outpost.spot_for(wall.center_of(corner + Vector2i(1, 2)))))

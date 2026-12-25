@@ -23,6 +23,7 @@ func _run() -> void:
 	await _check_repairs()
 	await _check_second_wave()
 	await _check_breaker_march()
+	await _check_base_hunters()
 	await _check_rifle_aim()
 	print("%d of %d checks passed" % [checks - failures, checks])
 	quit(1 if failures > 0 else 0)
@@ -41,7 +42,7 @@ func _build_base() -> void:
 func _check_words_fit() -> void:
 	var hud := game.hud
 	var too_wide := PackedStringArray()
-	var lines: Array = Game.TASKS.values() + [Game.TRY_AGAIN]
+	var lines: Array = Game.TASKS.values()
 	for line: String in lines:
 		hud._task.text = line
 		hud._task.reset_size()
@@ -67,19 +68,16 @@ func _check_noticed() -> void:
 	await _wait(0.2)
 	await _tap(KEY_5)
 	_check("5 builds a turret for 15 plates", game.outpost.state.count(Blueprint.TURRET) == 1 and game.outpost.state.plates == 85)
-	_check("the first one gets you noticed, with 3 minutes to go", game.raid.phase == Raid.Phase.COUNTDOWN and game.raid.left > 175.0)
-	_check("the task moved on", game.step == Game.Step.HOLD)
+	_check("nobody comes just because of a turret", game.raid.phase == Raid.Phase.QUIET)
+	_check("the task moved on", game.step == Game.Step.NEIGHBOR)
+	game.outpost.build(_piece(Blueprint.TURRET), _open_square(_piece(Blueprint.TURRET), Vector2(20, 4)), 0)
+	await _tap(KEY_G)
+	await _wait(0.1)
+	_check("G calls a practice raid", game.raid.phase == Raid.Phase.COUNTDOWN and game.raid.left > game.tuning.raid_call_time - 1.0)
 	_look_at(game.raid.side + Vector3(0, 8, 0))
 	await _wait(0.2)
 	await _shot("2_warning")
 	_check("a beam marks the side they come from", game.raid._beam.visible and game.raid.side.distance_to(game.outpost.spot_for(Vector2(14, 2))) > 35.0)
-	game.raid.left = 100.0
-	var side := game.raid.side
-	game.save_game()
-	await _start()
-	_check("the countdown survives quitting", game.raid.phase == Raid.Phase.COUNTDOWN and absf(game.raid.left - 100.0) < 2.0 and game.raid.side.distance_to(side) < 0.5)
-	game.outpost.build(_piece(Blueprint.TURRET), _open_square(_piece(Blueprint.TURRET), Vector2(20, 4)), 0)
-	_check("a second turret doesn't start another", absf(game.raid.left - 100.0) < 2.5)
 
 
 func _check_first_wave() -> void:
@@ -124,7 +122,9 @@ func _check_repairs() -> void:
 	game.outpost.hurt(building, 90.0)
 	await _face(building.position + Vector3(0, 0.9, 0), 3.0)
 	await _wait(0.1)
-	_check("a damaged piece says how to fix it", game._prompt().contains("Hold H to repair   (34%)"))
+	# Bolts from the wave before can still be in the air, so ask the wall how hurt it is.
+	var hurt_to := "%d%%" % ceili(game.outpost.state.soundness(state) * 100.0)
+	_check("a damaged piece says how to fix it (%s)" % game._prompt(), game._prompt().contains("Hold H to repair   (%s)" % hurt_to) and game.outpost.state.soundness(state) < 0.35)
 	await _shot("4_damaged_wall")
 	await _hold(KEY_H, 0.6)
 	var partly := game.outpost.state.soundness(state)
@@ -188,15 +188,15 @@ func _check_second_wave() -> void:
 	_check("3 shells crack one", shells == 3)
 	await _wait(0.2)
 	_check("the raid is won", game.raid.phase == Raid.Phase.QUIET and game.raid.raids_won == 1)
-	_check("and every task is done", game.step == Game.Step.DONE)
+	_check("the outpost task is still there", game.step == Game.Step.NEIGHBOR)
 	await _start()
-	_check("the win was saved", game.raid.raids_won == 1 and game.step == Game.Step.DONE)
+	_check("the win was saved", game.raid.raids_won == 1)
 
 
 ## Lets a Breaker loose on the base with nobody stopping it.
 func _check_breaker_march() -> void:
 	game.raid.raids_won = 0
-	game.step = Game.Step.HOLD
+	game.step = Game.Step.NEIGHBOR
 	var state := game.outpost.state
 	state.plates = 200
 	game.outpost.build(_piece(Blueprint.TURRET), _open_square(_piece(Blueprint.TURRET), Vector2(20, 6)), 0)
@@ -245,6 +245,7 @@ func _check_breaker_march() -> void:
 	_check("a Breaker nobody stops breaks through walls", at_wall > 0.0)
 	_check("and takes the smelter", state.count(Blueprint.SMELTER) == 0 and waited < 150.0)
 	_check("which loses the raid and your plates", game.raid.phase == Raid.Phase.QUIET and state.plates == 0 and not game.fight.active)
+	_check("RAID LOST is on the screen", game.fight_hud._since_ending < FightHud.ENDING_TIME and not game.fight_hud._ending_won)
 	_check("what still stands is yours", state.count(Blueprint.TURRET) == 1)
 	await _shot("8_lost")
 	await _wait(Raider.LEAVE_TIME + 0.5)
@@ -257,6 +258,37 @@ func _check_breaker_march() -> void:
 	await _tap(KEY_G)
 	await _wait(0.1)
 	_check("then you can try again", game.raid.phase == Raid.Phase.COUNTDOWN and game.raid.wave == 0)
+
+
+## Some Scouts leave you alone and shoot turrets and drills.
+func _check_base_hunters() -> void:
+	game.raid.phase = Raid.Phase.QUIET
+	var state := game.outpost.state
+	var turret: BuildingState = state.buildings.filter(func(each: BuildingState) -> bool: return each.kind == Blueprint.TURRET)[0]
+	var building := game.outpost.buildings[turret]
+	# Shut the gun off, so this only measures what the Scouts do.
+	building.gun.set_physics_process(false)
+	building.gun.set_process(false)
+	_stand(_flat(building) + Vector2(45, 0) * (-1.0 if building.position.x > 0.0 else 1.0))
+	game.player.health = game.tuning.player_health
+	game.fight.start(3, 0, _off(building, 25.0), 3)
+	await _wait(0.1)
+	_check("base Scouts pick the turret", game.fight.raiders.all(func(each: Raider) -> bool: return (each as Scout).prey == building))
+	var before := game.outpost.state.soundness(turret)
+	Engine.time_scale = 3.0
+	await _wait(12.0)
+	Engine.time_scale = 1.0
+	var after := game.outpost.state.soundness(turret)
+	print("      3 base Scouts took a turret from %.0f%% to %.0f%% in 12 s" % [before * 100.0, after * 100.0])
+	_check("and wear it down without shooting you", after < before and game.player.health == game.tuning.player_health)
+	game.outpost.hurt(building, 10000.0)
+	await _wait(0.4)
+	_check("with nothing left to shoot they turn on you", game.fight.raiders.all(func(each: Raider) -> bool: return (each as Scout).prey == null))
+	_wreck_all()
+
+
+func _off(building: Building, far: float) -> Vector3:
+	return game.world.clear_spot(game.world.keep_inside(building.position + Vector3(0, 0, far), 20.0), 1.0)
 
 
 ## How forgiving the rifle is, with aim that is a little off.
